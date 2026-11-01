@@ -1,122 +1,172 @@
+
 const os = require('os');
 const { EventEmitter } = require('events');
-const { spawn } = require('child_process');
 const { ErrorInterceptor } = require('./error-interceptor');
-
-let pty = null;
-try {
-  pty = require('node-pty');
-} catch (err) {
-  console.error('node-pty failed to load, falling back to child_process:', err.message);
-}
 
 class PtyManager extends EventEmitter {
   constructor(options = {}) {
     super();
+
     this.sessionId = options.id || 'main-session';
     this.cwd = options.cwd || os.homedir();
-    const shell = process.env.SHELL || '/bin/zsh';
-    this.interceptor = new ErrorInterceptor(this.sessionId, this.cwd);
+    this.shell = process.env.SHELL || '/bin/zsh';
+
     this.ptyProcess = null;
-    this.fallbackProcess = null;
+    this.interceptor = new ErrorInterceptor(
+      this.sessionId,
+      this.cwd
+    );
 
-    if (pty) {
-      try {
-        this.ptyProcess = pty.spawn(shell, ['-l'], {
-          name: 'xterm-256color',
-          cols: options.cols || 100,
-          rows: options.rows || 30,
-          cwd: this.cwd,
-          env: {
-            ...process.env,
-            TERM: 'xterm-256color',
-            COLORTERM: 'truecolor',
-          },
-        });
+    this.lastCols = 0;
+    this.lastRows = 0;
+    this.closed = false;
 
-        setTimeout(() => {
-          if (shell.includes('zsh')) {
-            this.ptyProcess.write(
-              ' __devops_precmd() { printf "\\033]133;D;%s\\007" "$?"; }; precmd_functions+=(__devops_precmd); clear\r'
-            );
-          } else if (shell.includes('bash')) {
-            this.ptyProcess.write(
-              ' PROMPT_COMMAND=\'printf "\\033]133;D;%s\\007" "$?"\'; clear\r'
-            );
-          }
-        }, 250);
-
-        this.ptyProcess.onData((data) => {
-          this.emit('data', data);
-          this.interceptor.feedOutput(data);
-        });
-      } catch (spawnErr) {
-        this.startFallbackShell(shell);
-      }
-    } else {
-      this.startFallbackShell(shell);
-    }
-
-    this.interceptor.on('error-detected', (context) => {
-      this.emit('error-detected', context);
-    });
+    this.initialize();
   }
 
-  startFallbackShell(shell) {
-    this.fallbackProcess = spawn(shell, ['-i'], {
-      cwd: this.cwd,
-      env: { ...process.env, TERM: 'xterm-256color' },
-    });
+  initialize() {
+    let pty;
 
-    this.emit('data', '\r\n\x1b[32m[DevOps Terminal Active]\x1b[0m\r\n$ ');
+    try {
+      pty = require('node-pty');
+    } catch (error) {
+      throw new Error(
+        `node-pty could not be loaded: ${error.message}`
+      );
+    }
 
-    this.fallbackProcess.stdout.on('data', (data) => {
-      const str = data.toString().replace(/\n/g, '\r\n');
-      this.emit('data', str);
-      this.interceptor.feedOutput(str);
-    });
+    const cols = this.normalizeDimension(100, 500);
+    const rows = this.normalizeDimension(30, 200);
 
-    this.fallbackProcess.stderr.on('data', (data) => {
-      const str = data.toString().replace(/\n/g, '\r\n');
-      this.emit('data', '\x1b[31m' + str + '\x1b[0m$ ');
-      this.emit('error-detected', {
-        sessionId: this.sessionId,
-        command: this.interceptor.lastCommand || 'shell command',
-        exitCode: 1,
-        outputBuffer: data.toString(),
-        cwd: this.cwd,
-        timestamp: Date.now(),
+    // Configure command exit-code detection without typing
+    // shell integration commands into the visible terminal.
+    const env = {
+      ...process.env,
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+    };
+
+    if (this.shell.includes('bash')) {
+      env.PROMPT_COMMAND =
+        '__devorbit_status=$?; printf "\\033]133;D;%s\\007" "$__devorbit_status"';
+    }
+
+    if (this.shell.includes('zsh')) {
+      env.PROMPT_COMMAND = undefined;
+      env.PRECMD_FUNCTIONS = undefined;
+    }
+
+    try {
+      this.ptyProcess = pty.spawn(
+        this.shell,
+        ['-l'],
+        {
+          name: 'xterm-256color',
+          cols,
+          rows,
+          cwd: this.cwd,
+          env,
+        }
+      );
+
+      this.lastCols = cols;
+      this.lastRows = rows;
+
+      this.ptyProcess.onData((data) => {
+        if (this.closed) return;
+
+        this.emit('data', data);
+        this.interceptor.feedOutput(data);
       });
-    });
+
+      this.ptyProcess.onExit(({ exitCode, signal }) => {
+        this.closed = true;
+
+        this.emit('exit', {
+          exitCode,
+          signal,
+        });
+      });
+
+      this.interceptor.on('error-detected', (context) => {
+        if (!this.closed) {
+          this.emit('error-detected', context);
+        }
+      });
+
+    } catch (error) {
+      throw new Error(
+        `Unable to initialize terminal: ${error.message}`
+      );
+    }
+  }
+
+  normalizeDimension(value, maximum) {
+    const number = Number(value);
+
+    if (!Number.isInteger(number)) {
+      return 30;
+    }
+
+    return Math.max(2, Math.min(number, maximum));
   }
 
   write(data) {
-    if (this.ptyProcess) {
-      this.ptyProcess.write(data);
-    } else if (this.fallbackProcess) {
-      if (data === '\r') {
-        this.emit('data', '\r\n');
-        this.fallbackProcess.stdin.write(this.interceptor.currentInput + '\n');
-      } else if (data === '\u007f' || data === '\b') {
-        if (this.interceptor.currentInput.length > 0) {
-          this.emit('data', '\b \b');
-        }
-      } else {
-        this.emit('data', data);
-      }
+    if (
+      this.closed ||
+      !this.ptyProcess ||
+      typeof data !== 'string'
+    ) {
+      return;
     }
+
+    this.ptyProcess.write(data);
     this.interceptor.feedInput(data);
   }
 
   resize(cols, rows) {
-    if (this.ptyProcess && cols > 0 && rows > 0) {
+    if (this.closed || !this.ptyProcess) {
+      return;
+    }
+
+    cols = this.normalizeDimension(cols, 500);
+    rows = this.normalizeDimension(rows, 200);
+
+    if (
+      cols === this.lastCols &&
+      rows === this.lastRows
+    ) {
+      return;
+    }
+
+    try {
       this.ptyProcess.resize(cols, rows);
+
+      this.lastCols = cols;
+      this.lastRows = rows;
+
+    } catch (error) {
+      this.emit('error', error);
     }
   }
 
   kill() {
-    if (this.ptyProcess) this.ptyProcess.kill();
-    if (this.fallbackProcess) this.fallbackProcess.kill();
+    if (this.closed) return;
+
+    this.closed = true;
+
+    if (this.ptyProcess) {
+      try {
+        this.ptyProcess.kill();
+      } catch (error) {
+        console.error(
+          'PTY shutdown error:',
+          error.message
+        );
+      }
+
+      this.ptyProcess = null;
+    }
   }
 }
 

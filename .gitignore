@@ -4,3 +4,4 @@ devops-ai-terminal/dist/
 *.log
 .env
 .env.local
+
