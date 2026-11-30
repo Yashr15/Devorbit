@@ -28,6 +28,14 @@
   let creating = false;
   let selecting = false;
   let disposed = false;
+  // Split workspace state.
+
+  let splitSessionIds = [];
+  let splitDirection = 'vertical';
+  let splitRatio = 0.5;
+  let maximizedSessionId = null;
+  let pendingSplit = null;
+  let dividerPointer = null;
 
   // ==========================================
   // 2. CREATE WORKSPACE ELEMENTS
@@ -79,11 +87,116 @@
     addButton
   );
 
+  const splitControls =
+  document.createElement('div');
+
+splitControls.className =
+  'terminal-split-controls';
+
+function createLayoutButton(
+  label,
+  title,
+  handler
+) {
+
+  const button =
+    document.createElement('button');
+
+  button.type = 'button';
+
+  button.className =
+    'terminal-layout-button';
+
+  button.textContent = label;
+
+  button.title = title;
+
+  button.setAttribute(
+    'aria-label',
+    title
+  );
+
+  button.addEventListener(
+    'click',
+    handler
+  );
+
+  return button;
+
+}
+
+const verticalSplitButton =
+  createLayoutButton(
+    '◫',
+    'Split side by side',
+    () => splitTerminal('vertical')
+  );
+
+const horizontalSplitButton =
+  createLayoutButton(
+    '⬒',
+    'Split top and bottom',
+    () => splitTerminal('horizontal')
+  );
+
+const maximizeButton =
+  createLayoutButton(
+    '⛶',
+    'Maximize or restore terminal',
+    toggleMaximize
+  );
+
+const unsplitButton =
+  createLayoutButton(
+    '▣',
+    'Return to single terminal view',
+    () => {
+
+      splitSessionIds = [];
+
+      maximizedSessionId = null;
+
+      applyTerminalLayout();
+
+    }
+  );
+
+splitControls.append(
+  verticalSplitButton,
+  horizontalSplitButton,
+  maximizeButton,
+  unsplitButton
+);
+
+toolbar.appendChild(splitControls);
+
   const viewport =
     document.createElement('div');
 
   viewport.className =
     'terminal-session-viewport';
+
+  const splitDivider =
+  document.createElement('div');
+
+splitDivider.className =
+  'terminal-split-divider';
+
+splitDivider.hidden = true;
+
+splitDivider.tabIndex = 0;
+
+splitDivider.setAttribute(
+  'role',
+  'separator'
+);
+
+splitDivider.setAttribute(
+  'aria-label',
+  'Resize terminal split'
+);
+
+viewport.appendChild(splitDivider);
 
   const statusBar =
     document.createElement('div');
@@ -197,9 +310,12 @@
         ? '1 terminal'
         : `${count} terminals`;
 
-    statusBar.textContent = active
-      ? `${active.name} · ${active.status} · ${label} · ${running} running`
-      : `${label} · ${running} running`;
+    const visible =
+  getVisibleSessionIds().length;
+
+statusBar.textContent = active
+  ? `${active.name} · ${visible} visible · ${label} · ${running} running`
+  : `${label} · ${running} running`;
 
     emptyState.hidden = count > 0;
 
@@ -308,6 +424,37 @@
       session.id,
       session
     );
+
+    // Synchronize active terminal when the user
+// focuses a visible split pane.
+
+function activateFromPane() {
+
+  if (
+    disposed ||
+    session.closing ||
+    session.container.hidden ||
+    activeSessionId === session.id
+  ) {
+    return;
+  }
+
+  selectSession(
+    session.id,
+    false
+  );
+
+}
+
+container.addEventListener(
+  'pointerdown',
+  activateFromPane
+);
+
+container.addEventListener(
+  'focusin',
+  activateFromPane
+);
 
     // Input is always routed by session ID.
     // Never send input to an unrelated terminal.
@@ -543,54 +690,476 @@
 
   }
 
+// ==========================================
+// SPLIT TERMINAL LAYOUT ENGINE
+// ==========================================
+
+function getVisibleSessionIds() {
+
+  if (
+    maximizedSessionId &&
+    sessions.has(maximizedSessionId)
+  ) {
+
+    return [maximizedSessionId];
+
+  }
+
+  const validSplits =
+    splitSessionIds.filter(
+      id => sessions.has(id)
+    );
+
+  if (validSplits.length === 2) {
+
+    return validSplits;
+
+  }
+
+  return sessions.has(activeSessionId)
+    ? [activeSessionId]
+    : [];
+
+}
+
+function applyTerminalLayout() {
+
+  splitSessionIds =
+    splitSessionIds.filter(
+      id => sessions.has(id)
+    );
+
+  if (splitSessionIds.length < 2) {
+
+    splitSessionIds = [];
+
+    maximizedSessionId = null;
+
+  }
+
+  const visibleIds =
+    getVisibleSessionIds();
+
+  const isSplit =
+    visibleIds.length === 2;
+
+  viewport.classList.toggle(
+    'is-split',
+    isSplit
+  );
+
+  viewport.classList.toggle(
+    'split-vertical',
+    isSplit &&
+    splitDirection === 'vertical'
+  );
+
+  viewport.classList.toggle(
+    'split-horizontal',
+    isSplit &&
+    splitDirection === 'horizontal'
+  );
+
+  viewport.style.setProperty(
+    '--split-ratio',
+    `${splitRatio * 100}%`
+  );
+
+  for (const session of sessions.values()) {
+
+    const position =
+      visibleIds.indexOf(session.id);
+
+    session.container.hidden =
+      position === -1;
+
+    session.container.classList.toggle(
+      'split-first',
+      isSplit && position === 0
+    );
+
+    session.container.classList.toggle(
+      'split-second',
+      isSplit && position === 1
+    );
+
+    session.container.classList.toggle(
+      'is-focused-terminal',
+      session.id === activeSessionId
+    );
+
+  }
+
+  splitDivider.hidden = !isSplit;
+
+  splitDivider.setAttribute(
+    'aria-orientation',
+    splitDirection
+  );
+
+  splitDivider.setAttribute(
+    'aria-valuemin',
+    '20'
+  );
+
+  splitDivider.setAttribute(
+    'aria-valuemax',
+    '80'
+  );
+
+  splitDivider.setAttribute(
+    'aria-valuenow',
+    String(Math.round(splitRatio * 100))
+  );
+
+  verticalSplitButton.disabled =
+    creating ||
+    selecting ||
+    !activeSessionId;
+
+  horizontalSplitButton.disabled =
+    creating ||
+    selecting ||
+    !activeSessionId;
+
+  maximizeButton.disabled =
+    splitSessionIds.length !== 2;
+
+  unsplitButton.disabled =
+    splitSessionIds.length !== 2;
+
+  maximizeButton.title =
+    maximizedSessionId
+      ? 'Restore split terminals'
+      : 'Maximize active terminal';
+
+  maximizeButton.setAttribute(
+    'aria-label',
+    maximizeButton.title
+  );
+
+  maximizeButton.setAttribute(
+    'aria-pressed',
+    String(Boolean(maximizedSessionId))
+  );
+
+  renderTabs();
+
+  updateStatus();
+
+  scheduleTerminalResize();
+
+}
+
+async function splitTerminal(direction) {
+
+  if (
+    disposed ||
+    creating ||
+    selecting ||
+    !sessions.has(activeSessionId)
+  ) {
+    return;
+  }
+
+  // Change orientation without creating
+  // unnecessary additional shell processes.
+
+  if (splitSessionIds.length === 2) {
+
+    splitDirection = direction;
+
+    maximizedSessionId = null;
+
+    splitRatio = 0.5;
+
+    applyTerminalLayout();
+
+    return;
+
+  }
+
+  const sourceId = activeSessionId;
+
+  pendingSplit = {
+    sourceId,
+    direction
+  };
+
+  await createSession();
+
+  pendingSplit = null;
+
+}
+
+function toggleMaximize() {
+
+  if (
+    splitSessionIds.length !== 2 ||
+    !activeSessionId
+  ) {
+    return;
+  }
+
+  maximizedSessionId =
+    maximizedSessionId
+      ? null
+      : activeSessionId;
+
+  applyTerminalLayout();
+
+  const active =
+    sessions.get(activeSessionId);
+
+  requestAnimationFrame(() => {
+
+    if (
+      !disposed &&
+      activeSessionId === active?.id
+    ) {
+
+      active.term.focus();
+
+    }
+
+  });
+
+}
+
+// ==========================================
+// SPLIT DIVIDER INTERACTION
+// ==========================================
+
+function updateSplitRatio(value) {
+
+  splitRatio = Math.max(
+    0.2,
+    Math.min(value, 0.8)
+  );
+
+  viewport.style.setProperty(
+    '--split-ratio',
+    `${splitRatio * 100}%`
+  );
+
+  splitDivider.setAttribute(
+    'aria-valuenow',
+    String(Math.round(splitRatio * 100))
+  );
+
+  scheduleTerminalResize();
+
+}
+
+splitDivider.addEventListener(
+  'pointerdown',
+  event => {
+
+    if (
+      event.button !== 0 ||
+      dividerPointer !== null
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    dividerPointer = event.pointerId;
+
+    splitDivider.setPointerCapture(
+      event.pointerId
+    );
+
+    viewport.classList.add(
+      'split-resizing'
+    );
+
+  }
+);
+
+splitDivider.addEventListener(
+  'pointermove',
+  event => {
+
+    if (
+      event.pointerId !== dividerPointer
+    ) {
+      return;
+    }
+
+    const bounds =
+      viewport.getBoundingClientRect();
+
+    const vertical =
+      splitDirection === 'vertical';
+
+    const size = vertical
+      ? bounds.width
+      : bounds.height;
+
+    if (size <= 0) return;
+
+    const position = vertical
+      ? event.clientX - bounds.left
+      : event.clientY - bounds.top;
+
+    updateSplitRatio(
+      position / size
+    );
+
+  }
+);
+
+function finishSplitResize(event) {
+
+  if (
+    event.pointerId !== dividerPointer
+  ) {
+    return;
+  }
+
+  dividerPointer = null;
+
+  viewport.classList.remove(
+    'split-resizing'
+  );
+
+  if (
+    splitDivider.hasPointerCapture(
+      event.pointerId
+    )
+  ) {
+
+    splitDivider.releasePointerCapture(
+      event.pointerId
+    );
+
+  }
+
+  scheduleTerminalResize();
+
+}
+
+splitDivider.addEventListener(
+  'pointerup',
+  finishSplitResize
+);
+
+splitDivider.addEventListener(
+  'pointercancel',
+  finishSplitResize
+);
+
+splitDivider.addEventListener(
+  'lostpointercapture',
+  finishSplitResize
+);
+
+splitDivider.addEventListener(
+  'dblclick',
+  () => updateSplitRatio(0.5)
+);
+
+splitDivider.addEventListener(
+  'keydown',
+  event => {
+
+    const vertical =
+      splitDirection === 'vertical';
+
+    const decrease = vertical
+      ? 'ArrowLeft'
+      : 'ArrowUp';
+
+    const increase = vertical
+      ? 'ArrowRight'
+      : 'ArrowDown';
+
+    if (
+      event.key !== decrease &&
+      event.key !== increase
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const step =
+      event.shiftKey ? 0.1 : 0.025;
+
+    updateSplitRatio(
+      splitRatio +
+      (
+        event.key === decrease
+          ? -step
+          : step
+      )
+    );
+
+  }
+);
+
   // ==========================================
   // 7. ACTIVATE TERMINAL VIEW
   // ==========================================
 
-  function activateView(
-    sessionId,
-    focus = false
+function activateView(
+  sessionId,
+  focus = false
+) {
+
+  activeSessionId =
+    sessions.has(sessionId)
+      ? sessionId
+      : null;
+
+  // Selecting a terminal outside the split
+  // returns to normal single-terminal mode.
+
+  if (
+    splitSessionIds.length === 2 &&
+    !splitSessionIds.includes(activeSessionId)
   ) {
 
-    activeSessionId =
-      sessions.has(sessionId)
-        ? sessionId
-        : null;
+    splitSessionIds = [];
 
-    for (const session of sessions.values()) {
-
-      session.container.hidden =
-        session.id !== activeSessionId;
-
-    }
-
-    renderTabs();
-
-    updateStatus();
-
-    scheduleTerminalResize();
-
-    const active =
-      sessions.get(activeSessionId);
-
-    if (focus && active) {
-
-      requestAnimationFrame(() => {
-
-        if (
-          !disposed &&
-          activeSessionId === active.id
-        ) {
-
-          active.term.focus();
-
-        }
-
-      });
-
-    }
+    maximizedSessionId = null;
 
   }
+
+  // Switching tabs while maximized displays
+  // the newly selected terminal.
+
+  if (maximizedSessionId) {
+
+    maximizedSessionId = activeSessionId;
+
+  }
+
+  applyTerminalLayout();
+
+  const active =
+    sessions.get(activeSessionId);
+
+  if (focus && active) {
+
+    requestAnimationFrame(() => {
+
+      if (
+        !disposed &&
+        activeSessionId === active.id &&
+        !active.container.hidden
+      ) {
+
+        active.term.focus();
+
+      }
+
+    });
+
+  }
+
+}
 
   // ==========================================
   // 8. CREATE NEW TERMINAL
@@ -612,10 +1181,29 @@
 
       createTerminalView(metadata);
 
-      activateView(
-        metadata.id,
-        true
-      );
+if (
+  pendingSplit &&
+  sessions.has(pendingSplit.sourceId)
+) {
+
+  splitSessionIds = [
+    pendingSplit.sourceId,
+    metadata.id
+  ];
+
+  splitDirection =
+    pendingSplit.direction;
+
+  splitRatio = 0.5;
+
+  maximizedSessionId = null;
+
+}
+
+activateView(
+  metadata.id,
+  true
+);
 
     } catch (error) {
 
@@ -629,6 +1217,12 @@
 
       emptyButton.disabled = false;
 
+      verticalSplitButton.disabled =
+  !activeSessionId;
+
+horizontalSplitButton.disabled =
+  !activeSessionId;
+
     }
 
   }
@@ -637,37 +1231,53 @@
   // 9. SWITCH TERMINAL SESSION
   // ==========================================
 
-  async function selectSession(id) {
+  async function selectSession(
+  id,
+  focus = true
+) {
 
-    if (
-      disposed ||
-      selecting ||
-      !sessions.has(id)
-    ) {
-      return;
-    }
+  if (
+    disposed ||
+    selecting ||
+    !sessions.has(id) ||
+    sessions.get(id).closing
+  ) {
+    return;
+  }
 
-    selecting = true;
+  if (id === activeSessionId) {
 
-    try {
+    if (focus) {
 
-      unwrap(
-        await bridge.selectSession(id)
-      );
-
-      activateView(id, true);
-
-    } catch (error) {
-
-      showError(error);
-
-    } finally {
-
-      selecting = false;
+      sessions.get(id).term.focus();
 
     }
+
+    return;
 
   }
+
+  selecting = true;
+
+  try {
+
+    unwrap(
+      await bridge.selectSession(id)
+    );
+
+    activateView(id, focus);
+
+  } catch (error) {
+
+    showError(error);
+
+  } finally {
+
+    selecting = false;
+
+  }
+
+}
 
   // ==========================================
   // 10. RENAME TERMINAL SESSION
@@ -947,25 +1557,26 @@ function renameSession(id) {
 
   function scheduleTerminalResize() {
 
-    if (disposed) return;
+  if (disposed) return;
 
-    if (resizeFrame !== null) {
+  if (resizeFrame !== null) {
 
-      cancelAnimationFrame(
-        resizeFrame
-      );
+    cancelAnimationFrame(
+      resizeFrame
+    );
 
-    }
+  }
 
-    resizeFrame =
-      requestAnimationFrame(() => {
+  resizeFrame =
+    requestAnimationFrame(() => {
 
-        resizeFrame = null;
+      resizeFrame = null;
 
-        const session =
-          sessions.get(activeSessionId);
+      for (const id of getVisibleSessionIds()) {
 
-        if (!session) return;
+        const session = sessions.get(id);
+
+        if (!session) continue;
 
         const container =
           session.container;
@@ -975,7 +1586,7 @@ function renameSession(id) {
           container.clientWidth < 50 ||
           container.clientHeight < 50
         ) {
-          return;
+          continue;
         }
 
         try {
@@ -1021,9 +1632,11 @@ function renameSession(id) {
 
         }
 
-      });
+      }
 
-  }
+    });
+
+}
 
   const resizeObserver =
     new ResizeObserver(

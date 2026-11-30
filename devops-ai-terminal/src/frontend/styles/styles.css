@@ -1522,3 +1522,202 @@ body.workspace-resizing * {
   margin-top: 4px;
   margin-bottom: 7px;
 }
+
+/* ==========================================
+   TERMINAL SPLIT WORKSPACE
+   ========================================== */
+
+.terminal-split-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 3px;
+  margin-left: auto;
+  padding-left: 6px;
+  border-left: 1px solid #343d55;
+}
+
+.terminal-layout-button {
+  display: grid;
+  place-items: center;
+
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
+
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+
+  background: transparent;
+  color: #9aa7c2;
+
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.terminal-layout-button:hover:not(:disabled) {
+  background: #293247;
+  color: #c7d2fe;
+}
+
+.terminal-layout-button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.terminal-layout-button[aria-pressed="true"] {
+  background: #293650;
+  color: #a5b4fc;
+}
+
+.terminal-layout-button:focus-visible {
+  outline: 2px solid #7aa2f7;
+  outline-offset: -2px;
+}
+
+/* ==========================================
+   SPLIT VIEWPORT
+   ========================================== */
+
+.terminal-session-viewport {
+  --split-ratio: 50%;
+  --split-divider-size: 6px;
+}
+
+.terminal-session-viewport.is-split
+.terminal-session-view {
+  border: 1px solid transparent;
+}
+
+.terminal-session-viewport.is-split
+.terminal-session-view.is-focused-terminal {
+  border-color: #52678e;
+}
+
+/* ==========================================
+   VERTICAL SPLIT — SIDE BY SIDE
+   ========================================== */
+
+.terminal-session-viewport.split-vertical
+.terminal-session-view.split-first {
+  inset: 0 auto 0 0;
+
+  width: calc(
+    var(--split-ratio) -
+    var(--split-divider-size) / 2
+  );
+
+  height: 100%;
+}
+
+.terminal-session-viewport.split-vertical
+.terminal-session-view.split-second {
+  inset: 0 0 0 auto;
+
+  width: calc(
+    100% -
+    var(--split-ratio) -
+    var(--split-divider-size) / 2
+  );
+
+  height: 100%;
+}
+
+/* ==========================================
+   HORIZONTAL SPLIT — TOP AND BOTTOM
+   ========================================== */
+
+.terminal-session-viewport.split-horizontal
+.terminal-session-view.split-first {
+  inset: 0 0 auto 0;
+
+  width: 100%;
+
+  height: calc(
+    var(--split-ratio) -
+    var(--split-divider-size) / 2
+  );
+}
+
+.terminal-session-viewport.split-horizontal
+.terminal-session-view.split-second {
+  inset: auto 0 0 0;
+
+  width: 100%;
+
+  height: calc(
+    100% -
+    var(--split-ratio) -
+    var(--split-divider-size) / 2
+  );
+}
+
+/* ==========================================
+   DRAGGABLE SPLIT DIVIDER
+   ========================================== */
+
+.terminal-split-divider {
+  position: absolute;
+  z-index: 10;
+
+  background: #343d55;
+
+  touch-action: none;
+  user-select: none;
+}
+
+.terminal-split-divider[hidden] {
+  display: none;
+}
+
+.split-vertical .terminal-split-divider {
+  top: 0;
+  bottom: 0;
+
+  left: calc(
+    var(--split-ratio) -
+    var(--split-divider-size) / 2
+  );
+
+  width: var(--split-divider-size);
+
+  cursor: col-resize;
+}
+
+.split-horizontal .terminal-split-divider {
+  left: 0;
+  right: 0;
+
+  top: calc(
+    var(--split-ratio) -
+    var(--split-divider-size) / 2
+  );
+
+  height: var(--split-divider-size);
+
+  cursor: row-resize;
+}
+
+.terminal-split-divider:hover,
+.terminal-split-divider:focus-visible,
+.split-resizing .terminal-split-divider {
+  background: #7aa2f7;
+  outline: none;
+}
+
+.split-resizing,
+.split-resizing * {
+  user-select: none !important;
+}
+
+.split-vertical.split-resizing,
+.split-vertical.split-resizing * {
+  cursor: col-resize !important;
+}
+
+.split-horizontal.split-resizing,
+.split-horizontal.split-resizing * {
+  cursor: row-resize !important;
+}
