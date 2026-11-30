@@ -20,9 +20,46 @@
 
 <body>
 
-  <main id="terminal-pane"></main>
+  <body>
 
-  <aside id="assistant-pane">
+  <header class="workspace-toolbar">
+
+    <div class="workspace-brand">
+      <span class="workspace-brand-dot"></span>
+      DevOrbit
+    </div>
+
+    <div class="workspace-toolbar-actions">
+
+      <span id="toolbar-ai-status"
+            class="toolbar-ai-status">
+        Auto AI: Off
+      </span>
+
+      <button type="button"
+              id="toggle-assistant"
+              class="workspace-button"
+              aria-controls="assistant-pane"
+              aria-expanded="true">
+        Hide AI
+      </button>
+
+    </div>
+
+  </header>
+
+  <div id="workspace">
+
+    <main id="terminal-pane"></main>
+
+    <div id="workspace-divider"
+         role="separator"
+         aria-label="Resize assistant panel"
+         aria-orientation="vertical"
+         tabindex="0">
+    </div>
+
+    <aside id="assistant-pane">
 
     <header class="panel-header">
 
@@ -35,13 +72,25 @@
         </div>
       </div>
 
-      <button type="button"
-              class="ai-settings-button"
-              id="open-ai-settings"
-              title="AI Settings"
-              aria-label="AI Settings">
-        &#9881;
-      </button>
+      <div class="assistant-header-actions">
+
+        <button type="button"
+                class="ai-settings-button"
+                id="open-ai-settings"
+                title="AI Settings"
+                aria-label="AI Settings">
+          &#9881;
+        </button>
+
+        <button type="button"
+                id="close-assistant"
+                class="ai-settings-button"
+                title="Close assistant"
+                aria-label="Close assistant">
+          &times;
+        </button>
+
+</div>
 
     </header>
 
@@ -102,7 +151,9 @@
 
     </form>
 
-  </aside>
+    </aside>
+
+  </div>
 
   <dialog id="ai-settings-dialog">
 
@@ -213,6 +264,7 @@
   <script src="./scripts/ai-settings.js"></script>
   <script src="./scripts/renderer.js"></script>
   <script src="./scripts/terminal.js"></script>
+  <script src="./scripts/workspace-layout.js"></script>
 
 </body>
 </html>
