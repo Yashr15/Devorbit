@@ -1,4 +1,29 @@
 (() => {
+
+  let configured = false;
+  let pending = false;
+
+  function updateAvailability() {
+    const input = document.getElementById('ask-input');
+
+    const button = document
+      .getElementById('ask-form')
+      .querySelector('button');
+
+    input.disabled = !configured || pending;
+    button.disabled = !configured || pending;
+
+    input.placeholder = configured
+      ? 'Ask DevOrbit anything...'
+      : 'Configure an AI provider...';
+
+    button.textContent = pending ? '...' : 'Ask';
+  }
+
+  function setConfigured(value) {
+    configured = Boolean(value);
+    updateAvailability();
+  }
   const {
     explanationList,
     clearEmptyState,
@@ -9,7 +34,7 @@
   } = window.DevOrbitUI;
 
   function init() {
-window.devopsBridge.onErrorExplanation((exp) => {
+    window.devopsBridge.onErrorExplanation((exp) => {
 
       clearEmptyState();
 
@@ -139,11 +164,11 @@ window.devopsBridge.onErrorExplanation((exp) => {
 
         const hasUsage =
           usage &&
-          (
-            usage.inputTokens !== null ||
-            usage.outputTokens !== null ||
-            usage.totalTokens !== null
-          );
+          [
+            usage.inputTokens,
+            usage.outputTokens,
+            usage.totalTokens
+          ].some(Number.isFinite);
 
         if (hasUsage) {
 
@@ -241,20 +266,13 @@ window.devopsBridge.onErrorExplanation((exp) => {
 
       hideLoading();
 
-      askButton.disabled = false;
-      askInput.disabled = false;
-      askButton.textContent = 'Ask';
+      pending = false;
+      updateAvailability();
 
       const meta = reply?.meta || {};
 
       // Update actual provider and model from response metadata.
-      if (meta.provider || meta.model) {
 
-        const provider = meta.provider || 'AI provider';
-        const model = meta.model || 'Model unavailable';
-
-        window.DevOrbitModel.update(provider, model);
-      }
 
       addChatMessage(
         'assistant',
@@ -289,17 +307,19 @@ window.devopsBridge.onErrorExplanation((exp) => {
 
       askInput.value = '';
 
-      askButton.disabled = true;
-      askInput.disabled = true;
-      askButton.textContent = '...';
+      pending = true;
+      updateAvailability();
 
       showLoading();
 
       window.devopsBridge.askAssistant(question);
     });
 
-  
+
   }
 
-  window.DevOrbitChat = { init };
+  window.DevOrbitChat = {
+    init,
+    setConfigured
+  };
 })();

@@ -1,6 +1,11 @@
-
 class OpenAICompatibleProvider {
-  constructor({ name, baseUrl, apiKey, model, timeoutMs }) {
+  constructor({
+    name,
+    baseUrl,
+    apiKey,
+    model,
+    timeoutMs
+  }) {
     this.name = name;
     this.baseUrl = baseUrl;
     this.apiKey = apiKey;
@@ -10,11 +15,12 @@ class OpenAICompatibleProvider {
 
   async complete({ system, user }) {
     const headers = {
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/json'
     };
 
     if (this.apiKey) {
-      headers.Authorization = 'Bearer ' + this.apiKey;
+      headers.Authorization =
+        'Bearer ' + this.apiKey;
     }
 
     const res = await fetch(
@@ -22,22 +28,45 @@ class OpenAICompatibleProvider {
       {
         method: 'POST',
         headers,
+
+        redirect: 'error',
+
         body: JSON.stringify({
           model: this.model,
+
           messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user },
-          ],
+            {
+              role: 'system',
+              content: system
+            },
+            {
+              role: 'user',
+              content: user
+            }
+          ]
         }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+
+        signal: AbortSignal.timeout(
+          this.timeoutMs
+        )
       }
     );
 
     if (!res.ok) {
-      const body = (await res.text()).slice(0, 200);
+      const messages = {
+        400: 'Invalid request or model configuration.',
+        401: 'Invalid or expired API key.',
+        403: 'Access denied by the provider.',
+        404: 'Model or endpoint not found.',
+        429: 'Rate limit or API quota exceeded.'
+      };
+
+      const message =
+        messages[res.status] ||
+        'The provider could not complete the request.';
 
       throw new Error(
-        this.name + ' returned HTTP ' + res.status + ': ' + body
+        `${this.name} returned HTTP ${res.status}. ${message}`
       );
     }
 
@@ -46,17 +75,28 @@ class OpenAICompatibleProvider {
     const text =
       data?.choices?.[0]?.message?.content;
 
-    if (typeof text !== 'string' || !text.trim()) {
-      throw new Error(this.name + ' returned no text.');
+    if (
+      typeof text !== 'string' ||
+      !text.trim()
+    ) {
+      throw new Error(
+        this.name + ' returned no text.'
+      );
     }
 
     return {
       text: text.trim(),
+
       usage: {
-        inputTokens: data.usage?.prompt_tokens ?? null,
-        outputTokens: data.usage?.completion_tokens ?? null,
-        totalTokens: data.usage?.total_tokens ?? null,
-      },
+        inputTokens:
+          data.usage?.prompt_tokens ?? null,
+
+        outputTokens:
+          data.usage?.completion_tokens ?? null,
+
+        totalTokens:
+          data.usage?.total_tokens ?? null
+      }
     };
   }
 }

@@ -1,4 +1,3 @@
-
 const os = require('os');
 const { EventEmitter } = require('events');
 const { ErrorInterceptor } = require('./error-interceptor');
@@ -20,6 +19,8 @@ class PtyManager extends EventEmitter {
     this.lastCols = 0;
     this.lastRows = 0;
     this.closed = false;
+    this.exited = false;
+    this.shutdownPromise = null;
 
     this.initialize();
   }
@@ -38,8 +39,6 @@ class PtyManager extends EventEmitter {
     const cols = this.normalizeDimension(100, 500);
     const rows = this.normalizeDimension(30, 200);
 
-    // Configure command exit-code detection without typing
-    // shell integration commands into the visible terminal.
     const env = {
       ...process.env,
       TERM: 'xterm-256color',
@@ -72,21 +71,24 @@ class PtyManager extends EventEmitter {
       this.lastCols = cols;
       this.lastRows = rows;
 
-      this.ptyProcess.onData((data) => {
+      this.dataSubscription = this.ptyProcess.onData((data) => {
         if (this.closed) return;
 
         this.emit('data', data);
         this.interceptor.feedOutput(data);
       });
 
-      this.ptyProcess.onExit(({ exitCode, signal }) => {
-        this.closed = true;
+      this.exitSubscription = this.ptyProcess.onExit(
+        ({ exitCode, signal }) => {
+          this.closed = true;
+          this.exited = true;
 
-        this.emit('exit', {
-          exitCode,
-          signal,
-        });
-      });
+          this.emit('exit', {
+            exitCode,
+            signal,
+          });
+        }
+      );
 
       this.interceptor.on('error-detected', (context) => {
         if (!this.closed) {
@@ -151,22 +153,79 @@ class PtyManager extends EventEmitter {
   }
 
   kill() {
-    if (this.closed) return;
+    if (this.shutdownPromise) {
+      return this.shutdownPromise;
+    }
 
     this.closed = true;
 
-    if (this.ptyProcess) {
+    const terminal = this.ptyProcess;
+
+    this.dataSubscription?.dispose();
+
+    this.shutdownPromise = new Promise((resolve, reject) => {
+      let escalation;
+      let deadline;
+
+      const cleanup = () => {
+        clearTimeout(escalation);
+        clearTimeout(deadline);
+        this.removeListener('exit', finish);
+      };
+
+      const finish = () => {
+        cleanup();
+
+        // Allow the native exit callback to return
+        // before disposing the remaining subscription.
+        setImmediate(() => {
+          this.exitSubscription?.dispose();
+          this.ptyProcess = null;
+          resolve();
+        });
+      };
+
+      if (!terminal || this.exited) {
+        return finish();
+      }
+
+      this.once('exit', finish);
+
+      // Escalate if graceful termination takes too long.
+      escalation = setTimeout(() => {
+        try {
+          terminal.kill('SIGKILL');
+        } catch (error) {
+          console.error(
+            'PTY escalation:',
+            error.message
+          );
+        }
+      }, 2000);
+
+      // Do not continue Electron shutdown if the
+      // terminal's exit has not been confirmed.
+      deadline = setTimeout(() => {
+        cleanup();
+
+        reject(
+          new Error(
+            'PTY exit was not confirmed; shutdown paused.'
+          )
+        );
+      }, 5000);
+
       try {
-        this.ptyProcess.kill();
+        terminal.kill();
       } catch (error) {
         console.error(
-          'PTY shutdown error:',
+          'PTY shutdown:',
           error.message
         );
       }
+    });
 
-      this.ptyProcess = null;
-    }
+    return this.shutdownPromise;
   }
 }
 

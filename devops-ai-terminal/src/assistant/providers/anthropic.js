@@ -10,6 +10,7 @@ class AnthropicProvider {
   async complete({ system, user }) {
     const res = await fetch(this.baseUrl + '/v1/messages', {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'content-type': 'application/json',
         'x-api-key': this.apiKey,

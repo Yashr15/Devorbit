@@ -1,5 +1,4 @@
-
-module.exports = {
+module.exports = Object.freeze({
   TERMINAL_READY: 'terminal:ready',
   TERMINAL_INPUT: 'terminal:input',
   TERMINAL_OUTPUT: 'terminal:output',
@@ -10,5 +9,5 @@ module.exports = {
 
   // User-initiated AI conversations
   ASSISTANT_ASK: 'assistant:ask',
-  ASSISTANT_REPLY: 'assistant:reply',
-};
+  ASSISTANT_REPLY: 'assistant:reply'
+});

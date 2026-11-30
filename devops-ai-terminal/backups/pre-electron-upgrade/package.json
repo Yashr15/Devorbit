@@ -1,0 +1,20 @@
+{
+  "name": "devops-ai-terminal",
+  "version": "0.1.0",
+  "description": "Modular DevOps Terminal with AI Error Explainer for macOS",
+  "main": "src/main/index.js",
+  "scripts": {
+    "postinstall": "electron-rebuild -f -w node-pty",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "better-sqlite3": "^11.10.0",
+    "node-pty": "^1.0.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.6.0",
+    "electron": "^33.0.0"
+  }
+}

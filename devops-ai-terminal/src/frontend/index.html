@@ -1,93 +1,218 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0" />
+
   <title>DevOrbit | AI DevOps Terminal</title>
 
-  <link
-    rel="stylesheet"
-    href="../../node_modules/@xterm/xterm/css/xterm.css"
-  />
+  <link rel="stylesheet"
+        href="../../node_modules/@xterm/xterm/css/xterm.css" />
 
-  <link rel="stylesheet" href="./styles/styles.css" />
+  <link rel="stylesheet"
+        href="./styles/styles.css" />
+
+  <link rel="stylesheet"
+        href="./styles/ai-settings.css" />
 </head>
 
 <body>
 
-  <!-- TERMINAL -->
-
   <main id="terminal-pane"></main>
-
-  <!-- AI ASSISTANT -->
 
   <aside id="assistant-pane">
 
     <header class="panel-header">
-      <div>
-        <div class="brand">DEVORBIT AI</div>
-        <div class="header-subtitle">DevOps Intelligence Assistant</div>
-      </div>
 
       <div>
-        <div class="connection-status">● Connected</div>
-        <div class="model-label" id="model-label">
-          Model information pending
+        <div class="brand">DEVORBIT AI</div>
+
+        <div class="connection-status"
+             id="ai-connection-status">
+          Checking configuration...
         </div>
       </div>
+
+      <button type="button"
+              class="ai-settings-button"
+              id="open-ai-settings"
+              title="AI Settings"
+              aria-label="AI Settings">
+        &#9881;
+      </button>
+
     </header>
+
+    <div class="ai-control-bar">
+
+      <label class="ai-switch-label">
+        <span>Automatic error analysis</span>
+
+        <input type="checkbox"
+               id="auto-analysis-toggle"
+               class="ai-switch"
+               disabled />
+      </label>
+
+      <div id="ai-control-message"
+           role="status"></div>
+
+    </div>
 
     <section id="explanations">
 
       <div class="empty-state">
         <strong>Welcome to DevOrbit AI</strong>
 
-        Your intelligent DevOps terminal assistant.
+        Configure an AI provider to start chatting.
 
         <br /><br />
 
-        Execute commands in the terminal. Failed commands
-        will automatically be analyzed.
-
-        <br /><br />
-
-        Ask questions about Docker, Kubernetes, Linux,
-        AWS, CI/CD and other DevOps technologies.
+        Automatic error analysis is optional.
+        You can use the terminal independently.
       </div>
 
     </section>
 
+    <div class="ai-model-bar">
+
+      <label for="ai-model-select">Model</label>
+
+      <select id="ai-model-select" disabled>
+        <option value="">No provider configured</option>
+      </select>
+
+      <div class="model-label"
+           id="model-label"></div>
+
+    </div>
+
     <form class="chat-input-bar" id="ask-form">
 
-      <input
-        type="text"
-        id="ask-input"
-        maxlength="2000"
-        placeholder="Ask DevOrbit anything..."
-        autocomplete="off"
-      />
+      <input type="text"
+             id="ask-input"
+             maxlength="2000"
+             placeholder="Configure an AI provider..."
+             autocomplete="off"
+             disabled />
 
-      <button type="submit">Ask</button>
+      <button type="submit" disabled>Ask</button>
 
     </form>
 
   </aside>
 
-  <!-- TERMINAL LIBRARIES -->
+  <dialog id="ai-settings-dialog">
+
+    <div class="settings-header">
+      <h2>AI Provider Settings</h2>
+
+      <button type="button"
+              id="close-ai-settings"
+              aria-label="Close settings">
+        &times;
+      </button>
+    </div>
+
+    <div class="settings-body">
+
+      <div class="settings-section-heading">
+        <h3>Configured providers</h3>
+
+        <button type="button"
+                id="add-ai-provider">
+          + Add provider
+        </button>
+      </div>
+
+      <div id="ai-provider-list"></div>
+
+      <form id="ai-provider-form" hidden>
+
+        <h3 id="provider-form-title">
+          Add AI provider
+        </h3>
+
+        <label for="provider-type">Provider</label>
+
+        <select id="provider-type">
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="ollama">Ollama</option>
+          <option value="custom">Custom Provider</option>
+        </select>
+
+        <label for="provider-name">Display name</label>
+
+        <input id="provider-name"
+               maxlength="120"
+               required />
+
+        <label for="provider-model">Model identifier</label>
+
+        <input id="provider-model"
+               maxlength="200"
+               placeholder="Enter exact model identifier"
+               required />
+
+        <div id="provider-url-field" hidden>
+
+          <label for="provider-url">Base URL</label>
+
+          <input id="provider-url"
+                 type="url"
+                 placeholder="https://provider.example/v1" />
+
+        </div>
+
+        <label for="provider-key">API key</label>
+
+        <input id="provider-key"
+               type="password"
+               maxlength="8192"
+               autocomplete="off"
+               spellcheck="false" />
+
+        <small id="provider-key-hint">
+          Your API key is encrypted on this device.
+        </small>
+
+        <div class="provider-form-actions">
+
+          <button type="button"
+                  id="cancel-provider-form">
+            Cancel
+          </button>
+
+          <button type="submit"
+                  class="primary-button">
+            Save provider
+          </button>
+
+        </div>
+
+      </form>
+
+      <div id="ai-settings-message"
+           role="status"></div>
+
+    </div>
+
+  </dialog>
 
   <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+
   <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
 
-  
   <script src="./scripts/formatting.js"></script>
-  
-  
   <script src="./scripts/model-selector.js"></script>
   <script src="./scripts/chat.js"></script>
+  <script src="./scripts/ai-settings.js"></script>
   <script src="./scripts/renderer.js"></script>
-
-
   <script src="./scripts/terminal.js"></script>
+
 </body>
 </html>
