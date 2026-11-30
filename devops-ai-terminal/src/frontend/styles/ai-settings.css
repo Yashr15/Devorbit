@@ -385,3 +385,356 @@ select:focus-visible {
 #add-ai-provider {
     display: none;
 }
+
+/* ==========================================
+   CENTRALIZED APPLICATION SETTINGS
+   ========================================== */
+
+#open-global-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#ai-settings-dialog {
+    width: min(940px, calc(100vw - 40px));
+    height: min(740px, calc(100vh - 40px));
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    background: #141824;
+    border: 1px solid #343d55;
+    border-radius: 14px;
+    color-scheme: dark;
+}
+
+#ai-settings-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+#ai-settings-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(3px);
+}
+
+.settings-header {
+    flex-shrink: 0;
+    padding: 16px 22px;
+    background: #171b28;
+}
+
+.settings-header h2 {
+    font-size: 17px;
+    font-weight: 600;
+    color: #e2e8f0;
+}
+
+#close-ai-settings {
+    font-size: 20px !important;
+    line-height: 1;
+}
+
+.settings-layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+/* Settings navigation */
+
+.settings-sidebar {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 205px;
+    padding: 18px 12px;
+    gap: 5px;
+    background: #111521;
+    border-right: 1px solid #292f43;
+    overflow-y: auto;
+}
+
+.settings-nav-label {
+    padding: 12px 10px 6px;
+    color: #778198;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+#ai-settings-dialog .settings-sidebar button {
+    width: 100%;
+    padding: 11px 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    text-align: left;
+    font-size: 13px;
+    border-radius: 7px;
+}
+
+#ai-settings-dialog .settings-sidebar button:disabled {
+    opacity: 0.42;
+    cursor: default;
+}
+
+#ai-settings-dialog .settings-sidebar button:disabled:hover {
+    background: transparent;
+}
+
+#ai-settings-dialog .settings-nav-active {
+    color: #a5b4fc;
+    background: #263149 !important;
+    border-color: #35425d !important;
+}
+
+.settings-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: auto;
+    padding: 20px 10px 4px;
+    color: #778198;
+    font-size: 11px;
+}
+
+.settings-sidebar-footer strong {
+    color: #a5b4fc;
+    font-size: 13px;
+}
+
+/* Settings content */
+
+.settings-body {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 26px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3b4261 transparent;
+}
+
+.settings-page-heading {
+    margin-bottom: 26px;
+}
+
+.settings-page-heading h2 {
+    font-size: 23px;
+    font-weight: 600;
+    color: #e2e8f0;
+    margin-bottom: 8px;
+}
+
+.settings-page-heading p {
+    color: #94a3b8;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.provider-group-heading {
+    color: #94a3b8;
+    font-size: 12px !important;
+    font-weight: 600;
+    margin: 20px 0 12px;
+}
+
+.provider-catalog-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* Provider cards */
+
+.catalog-provider-card {
+    padding: 15px;
+    border: 1px solid #303950;
+    background: #1b2030;
+    border-radius: 10px;
+    transition: border-color 150ms ease;
+}
+
+.catalog-provider-card:hover {
+    border-color: #465371;
+}
+
+.catalog-provider-header {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.catalog-provider-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 42px;
+    height: 42px;
+    background: #252e42;
+    border: 1px solid #343d55;
+    border-radius: 10px;
+    color: #a5b4fc;
+}
+
+.catalog-provider-icon svg {
+    width: 23px;
+    height: 23px;
+}
+
+.catalog-provider-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.catalog-provider-info strong {
+    display: block;
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.catalog-provider-description {
+    margin-top: 5px;
+    color: #94a3b8;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.catalog-provider-status {
+    margin-top: 5px;
+    color: #778198;
+    font-size: 11px;
+}
+
+.catalog-provider-status.configured {
+    color: #9ece6a;
+}
+
+.catalog-provider-configurations {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 13px;
+}
+
+.catalog-provider-configurations .provider-card {
+    margin: 0;
+    background: #141925;
+    padding: 12px;
+}
+
+.catalog-provider-configurations .provider-card strong {
+    font-size: 12px;
+}
+
+.catalog-provider-configurations .provider-actions {
+    gap: 6px;
+}
+
+#ai-settings-dialog .provider-actions button {
+    font-size: 11px;
+}
+
+/* Configuration form */
+
+#ai-provider-form {
+    margin-top: 0;
+    padding: 20px;
+    gap: 12px;
+}
+
+#ai-provider-form h3 {
+    font-size: 17px;
+    color: #c7d2fe;
+    margin-bottom: 8px;
+}
+
+.settings-body:has(#ai-provider-form:not([hidden]))
+#provider-catalog {
+    display: none;
+}
+
+.provider-key-wrapper {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.provider-key-wrapper input {
+    flex: 1;
+    min-width: 0;
+}
+
+#toggle-provider-key {
+    flex-shrink: 0;
+    min-width: 58px;
+}
+
+.settings-security-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 18px;
+    margin-top: 22px;
+    border-top: 1px solid #303950;
+    color: #94a3b8;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+/* Smaller windows */
+
+@media (max-width: 720px) {
+    #ai-settings-dialog {
+        width: calc(100vw - 20px);
+        height: calc(100vh - 20px);
+    }
+
+    .settings-sidebar {
+        flex-basis: 155px;
+        padding: 12px 8px;
+    }
+
+    .settings-body {
+        padding: 18px;
+    }
+
+    .catalog-provider-header {
+        flex-wrap: wrap;
+    }
+
+    .catalog-provider-icon {
+        flex-basis: 34px;
+        height: 34px;
+    }
+}
+
+@media (max-width: 480px) {
+    .settings-layout {
+        flex-direction: column;
+    }
+
+    .settings-sidebar {
+        flex: 0 0 auto;
+        flex-direction: row;
+        overflow-x: auto;
+        border-right: none;
+        border-bottom: 1px solid #292f43;
+    }
+
+    .settings-sidebar button {
+        flex-shrink: 0;
+        width: auto !important;
+    }
+
+    .settings-nav-label,
+    .settings-sidebar-footer {
+        display: none;
+    }
+
+    .settings-body {
+        padding: 14px;
+    }
+}

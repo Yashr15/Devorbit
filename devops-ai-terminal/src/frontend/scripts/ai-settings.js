@@ -9,6 +9,39 @@
     custom: 'Custom Provider'
   };
 
+  const catalog = [
+    {
+      type: 'gemini',
+      description: 'Google cloud AI',
+      group: 'cloud',
+      icon: '<path d="M12 2C12 8 16 12 22 12C16 12 12 16 12 22C12 16 8 12 2 12C8 12 12 8 12 2Z"/>'
+    },
+    {
+      type: 'openai',
+      description: 'OpenAI cloud models',
+      group: 'cloud',
+      icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4L19 16H5Z"/>'
+    },
+    {
+      type: 'anthropic',
+      description: 'Claude cloud models',
+      group: 'cloud',
+      icon: '<path d="M12 2v20M2 12h20M5 5l14 14M5 19L19 5"/>'
+    },
+    {
+      type: 'ollama',
+      description: 'Local AI · Offline capable',
+      group: 'local',
+      icon: '<rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>'
+    },
+    {
+      type: 'custom',
+      description: 'OpenAI-compatible endpoint',
+      group: 'local',
+      icon: '<path d="M9 3v6M15 3v6M7 9h10v3a5 5 0 0 1-10 0V9ZM12 17v5"/>'
+    }
+  ];
+
   const $ = id => document.getElementById(id);
 
   let providers = [];
@@ -98,104 +131,185 @@
   }
 
   function renderProviders() {
-    const list = $('ai-provider-list');
+  const cloudList = $('cloud-provider-list');
+  const localList = $('local-provider-list');
 
-    list.replaceChildren();
+  cloudList.replaceChildren();
+  localList.replaceChildren();
 
-    if (!providers.length) {
-      const empty = document.createElement('div');
+  for (const item of catalog) {
+    const configurations = providers.filter(
+      provider => provider.provider_type === item.type
+    );
 
-      empty.className = 'provider-details';
+    const card = document.createElement('article');
+    card.className = 'catalog-provider-card';
 
-      empty.textContent =
-        'No providers configured. Add a provider to begin.';
+    const header = document.createElement('div');
+    header.className = 'catalog-provider-header';
 
-      list.appendChild(empty);
-      return;
+    const icon = document.createElement('div');
+    icon.className = 'catalog-provider-icon';
+    icon.setAttribute('aria-hidden', 'true');
+
+    // Only static, locally defined SVG markup is used.
+    icon.innerHTML = `
+      <svg viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="1.6"
+           stroke-linecap="round"
+           stroke-linejoin="round">
+        ${item.icon}
+      </svg>
+    `;
+
+    const info = document.createElement('div');
+    info.className = 'catalog-provider-info';
+
+    const title = document.createElement('strong');
+    title.textContent = names[item.type];
+
+    const description = document.createElement('div');
+    description.className =
+      'catalog-provider-description';
+
+    description.textContent = item.description;
+
+    const state = document.createElement('div');
+    state.className = 'catalog-provider-status';
+
+    if (configurations.length) {
+      state.textContent =
+        `${configurations.length} saved configuration(s)`;
+
+      state.classList.add('configured');
+    } else {
+      state.textContent = 'Not configured';
     }
 
-    for (const provider of providers) {
-      const card = document.createElement('article');
+    info.append(title, description, state);
 
-      card.className = 'provider-card';
+    const configure = action(
+      configurations.length
+        ? 'Add model'
+        : 'Configure',
+      () => openForm(null, item.type)
+    );
 
-      const title = document.createElement('strong');
+    header.append(icon, info, configure);
+    card.appendChild(header);
 
-      const selected =
-        status?.activeProvider?.id === provider.id;
+    if (configurations.length) {
+      const saved = document.createElement('div');
 
-      title.textContent =
-        provider.name + (selected ? ' — Selected' : '');
+      saved.className =
+        'catalog-provider-configurations';
 
-      const details = document.createElement('div');
+      for (const provider of configurations) {
+        saved.appendChild(
+          renderSavedProvider(provider)
+        );
+      }
 
-      details.className = 'provider-details';
-
-      details.textContent =
-        `${provider.model} · ` +
-        (provider.has_api_key
-          ? 'API key saved'
-          : 'No API key');
-
-      const actions = document.createElement('div');
-
-      actions.className = 'provider-actions';
-
-      actions.append(
-        action('Edit', () => {
-          openForm(provider);
-        }),
-
-        action('Test connection', () => {
-          run(async () => {
-            message('Testing real API connection...');
-
-            const result = await unwrap(
-              window.devorbitAI.testConnection(
-                provider.id
-              )
-            );
-
-            message(
-              `Connection successful · ${result.latencyMs} ms`
-            );
-          });
-        }),
-
-        action('Select', () => {
-          run(async () => {
-            await unwrap(
-              window.devorbitAI.selectProvider(
-                provider.id
-              )
-            );
-
-            message('Provider selected.');
-          });
-        }),
-
-        action('Remove', () => {
-          if (!window.confirm(
-            `Remove ${provider.name} and its saved API key?`
-          )) return;
-
-          run(async () => {
-            await unwrap(
-              window.devorbitAI.removeProvider(
-                provider.id
-              )
-            );
-
-            closeForm();
-            message('Provider removed.');
-          });
-        })
-      );
-
-      card.append(title, details, actions);
-      list.appendChild(card);
+      card.appendChild(saved);
     }
+
+    const target = item.group === 'cloud'
+      ? cloudList
+      : localList;
+
+    target.appendChild(card);
   }
+}
+
+function renderSavedProvider(provider) {
+  const card = document.createElement('article');
+  card.className = 'provider-card';
+
+  const selected =
+    status?.activeProvider?.id === provider.id;
+
+  const title = document.createElement('strong');
+
+  title.textContent =
+    provider.name + (selected ? ' — Selected' : '');
+
+  const details = document.createElement('div');
+  details.className = 'provider-details';
+
+  details.textContent =
+    `${provider.model} · ` +
+    (provider.has_api_key
+      ? 'API key saved'
+      : 'No API key');
+
+  const actions = document.createElement('div');
+  actions.className = 'provider-actions';
+
+  const selectButton = action(
+    selected ? 'Selected' : 'Select',
+    () => {
+      run(async () => {
+        await unwrap(
+          window.devorbitAI.selectProvider(
+            provider.id
+          )
+        );
+
+        message('Provider selected.');
+      });
+    }
+  );
+
+  selectButton.disabled =
+    busy || selected || !provider.enabled;
+
+  actions.append(
+    action('Edit', () => {
+      openForm(provider);
+    }),
+
+    action('Test connection', () => {
+      run(async () => {
+        message('Testing real API connection...');
+
+        const result = await unwrap(
+          window.devorbitAI.testConnection(
+            provider.id
+          )
+        );
+
+        message(
+          `Connection successful · ${result.latencyMs} ms`
+        );
+      });
+    }),
+
+    selectButton,
+
+    action('Remove', () => {
+      if (!window.confirm(
+        `Remove ${provider.name} and its saved API key?`
+      )) return;
+
+      run(async () => {
+        await unwrap(
+          window.devorbitAI.removeProvider(
+            provider.id
+          )
+        );
+
+        closeForm();
+        message('Provider removed.');
+      });
+    })
+  );
+
+  card.append(title, details, actions);
+
+  return card;
+}
 
   async function refresh() {
     const results = await Promise.all([
@@ -221,8 +335,6 @@
 
     $('provider-type').disabled =
       value || Boolean(editingId);
-
-    $('add-ai-provider').disabled = value;
 
     updateControls();
     renderProviders();
@@ -281,46 +393,67 @@
         : 'API keys are encrypted on this device.';
   }
 
-  function openForm(provider = null) {
-    editingId = provider?.id || null;
+function openForm(provider = null, type = 'gemini') {
+  if (busy) return;
 
-    $('ai-provider-form').reset();
+  editingId = provider?.id || null;
 
-    $('provider-form-title').textContent =
-      provider ? 'Edit provider' : 'Add provider';
+  const selectedType =
+    provider?.provider_type || type;
 
-    $('provider-type').value =
-      provider?.provider_type || 'gemini';
+  $('ai-provider-form').reset();
 
-    $('provider-type').disabled =
-      Boolean(provider);
+  $('provider-form-title').textContent =
+    provider
+      ? `Edit ${names[selectedType]}`
+      : `Configure ${names[selectedType]}`;
 
-    $('provider-name').value =
-      provider?.name || names.gemini;
+  $('provider-type').value = selectedType;
+  $('provider-type').disabled = true;
 
-    $('provider-model').value =
-      provider?.model || '';
+  $('provider-name').value =
+    provider?.name || names[selectedType];
 
-    $('provider-url').value =
-      provider?.base_url || '';
+  $('provider-model').value =
+    provider?.model || '';
 
-    $('provider-key').value = '';
+  $('provider-url').value =
+    provider?.base_url || '';
 
-    $('ai-provider-form').hidden = false;
+  $('provider-key').value = '';
 
-    updateFormFields();
+  resetKeyVisibility();
 
-    $('provider-name').focus();
-  }
+  message('');
 
-  function closeForm() {
-    $('provider-key').value = '';
+  $('ai-provider-form').hidden = false;
 
-    $('ai-provider-form').reset();
-    $('ai-provider-form').hidden = true;
+  updateFormFields();
 
-    editingId = null;
-  }
+  $('provider-name').focus();
+}
+
+function resetKeyVisibility() {
+  $('provider-key').type = 'password';
+
+  $('toggle-provider-key').textContent = 'Show';
+
+  $('toggle-provider-key').setAttribute(
+    'aria-pressed',
+    'false'
+  );
+}
+
+function closeForm() {
+  $('provider-key').value = '';
+
+  resetKeyVisibility();
+
+  $('ai-provider-form').reset();
+  $('ai-provider-form').hidden = true;
+
+  editingId = null;
+}
 
   function init() {
     if (!window.devorbitAI) {
@@ -332,16 +465,49 @@
 
     const dialog = $('ai-settings-dialog');
 
-    $('open-ai-settings').addEventListener(
-      'click',
-      () => {
-        $('ai-control-message').textContent = '';
-        message('');
-        dialog.showModal();
+function openSettings() {
+  if (dialog.open) return;
 
-        run(async () => {});
-      }
+  $('ai-control-message').textContent = '';
+  message('');
+
+  dialog.showModal();
+
+  run(async () => {});
+}
+
+$('open-ai-settings').addEventListener(
+  'click',
+  openSettings
+);
+
+$('open-global-settings').addEventListener(
+  'click',
+  openSettings
+);
+
+$('toggle-provider-key').addEventListener(
+  'click',
+  () => {
+    const input = $('provider-key');
+    const button = $('toggle-provider-key');
+
+    const visible = input.type === 'password';
+
+    input.type = visible
+      ? 'text'
+      : 'password';
+
+    button.textContent = visible
+      ? 'Hide'
+      : 'Show';
+
+    button.setAttribute(
+      'aria-pressed',
+      String(visible)
     );
+  }
+);
 
     $('close-ai-settings').addEventListener(
       'click',
@@ -350,28 +516,13 @@
 
     dialog.addEventListener('close', closeForm);
 
-    $('add-ai-provider').addEventListener(
-      'click',
-      () => openForm()
-    );
 
     $('cancel-provider-form').addEventListener(
       'click',
       closeForm
     );
 
-    $('provider-type').addEventListener(
-      'change',
-      () => {
-        $('provider-name').value =
-          names[$('provider-type').value];
 
-        $('provider-url').value = '';
-        $('provider-key').value = '';
-
-        updateFormFields();
-      }
-    );
 
     $('ai-provider-form').addEventListener(
       'submit',

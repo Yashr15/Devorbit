@@ -20,8 +20,6 @@
 
 <body>
 
-  <body>
-
   <header class="workspace-toolbar">
 
     <div class="workspace-brand">
@@ -30,6 +28,29 @@
     </div>
 
     <div class="workspace-toolbar-actions">
+
+      <button type="button"
+              id="open-global-settings"
+              class="workspace-button"
+              aria-label="Open settings">
+        <svg width="14" height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3
+                  M4.93 4.93l2.12 2.12
+                  M16.95 16.95l2.12 2.12
+                  M4.93 19.07l2.12-2.12
+                  M16.95 7.05l2.12-2.12"></path>
+          <circle cx="12" cy="12" r="7"></circle>
+        </svg>
+        Settings
+      </button>
 
       <span id="toolbar-ai-status"
             class="toolbar-ai-status">
@@ -155,10 +176,11 @@
 
   </div>
 
-  <dialog id="ai-settings-dialog">
+  <dialog id="ai-settings-dialog"
+        aria-labelledby="settings-title">
 
     <div class="settings-header">
-      <h2>AI Provider Settings</h2>
+      <h2 id="settings-title">Settings</h2>
 
       <button type="button"
               id="close-ai-settings"
@@ -167,18 +189,86 @@
       </button>
     </div>
 
-    <div class="settings-body">
+    <div class="settings-layout">
 
-      <div class="settings-section-heading">
-        <h3>Configured providers</h3>
+  <nav class="settings-sidebar"
+       aria-label="Settings sections">
 
-        <button type="button"
-                id="add-ai-provider">
-          + Add provider
-        </button>
-      </div>
+    <div class="settings-nav-label">
+      APPLICATION
+    </div>
 
-      <div id="ai-provider-list"></div>
+    <button type="button" disabled>
+      General
+    </button>
+
+    <button type="button" disabled>
+      Appearance
+    </button>
+
+    <button type="button" disabled>
+      Terminal
+    </button>
+
+    <div class="settings-nav-label">
+      INTELLIGENCE
+    </div>
+
+    <button type="button"
+            class="settings-nav-active"
+            aria-current="page">
+      AI Providers
+    </button>
+
+    <button type="button" disabled>
+      Privacy
+    </button>
+
+    <div class="settings-nav-label">
+      PERSONAL
+    </div>
+
+    <button type="button" disabled>
+      Account
+    </button>
+
+    <div class="settings-sidebar-footer">
+      <strong>DevOrbit</strong>
+      <span>Local-first workspace</span>
+      <span>Version 0.1.0</span>
+    </div>
+
+  </nav>
+
+  <div class="settings-body">
+
+    <div class="settings-page-heading">
+      <h2>AI Providers</h2>
+      <p>
+        Connect and manage your preferred AI services.
+        AI is optional and your terminal works independently.
+      </p>
+    </div>
+
+    <div id="provider-catalog">
+
+      <h3 class="provider-group-heading">
+        Cloud providers
+      </h3>
+
+      <div id="cloud-provider-list"
+           class="provider-catalog-list"></div>
+
+      <h3 class="provider-group-heading">
+        Local and custom providers
+      </h3>
+
+      <div id="local-provider-list"
+           class="provider-catalog-list"></div>
+
+    </div>
+
+    <div id="ai-provider-list" hidden></div>
 
       <form id="ai-provider-form" hidden>
 
@@ -186,9 +276,9 @@
           Add AI provider
         </h3>
 
-        <label for="provider-type">Provider</label>
-
-        <select id="provider-type">
+        <select id="provider-type"
+                hidden
+                aria-label="Provider type">
           <option value="gemini">Google Gemini</option>
           <option value="openai">OpenAI</option>
           <option value="anthropic">Anthropic</option>
@@ -221,11 +311,21 @@
 
         <label for="provider-key">API key</label>
 
-        <input id="provider-key"
-               type="password"
-               maxlength="8192"
-               autocomplete="off"
-               spellcheck="false" />
+        <div class="provider-key-wrapper">
+
+          <input id="provider-key"
+                type="password"
+                maxlength="8192"
+                autocomplete="off"
+                spellcheck="false" />
+
+          <button type="button"
+                  id="toggle-provider-key"
+                  aria-pressed="false">
+            Show
+          </button>
+
+        </div>
 
         <small id="provider-key-hint">
           Your API key is encrypted on this device.
@@ -247,12 +347,20 @@
 
       </form>
 
-      <div id="ai-settings-message"
-           role="status"></div>
+          <div id="ai-settings-message"
+              role="status"
+              aria-live="polite"></div>
 
-    </div>
+          <div class="settings-security-note">
+            <span aria-hidden="true">&#128274;</span>
+            API credentials are encrypted on this device.
+          </div>
 
-  </dialog>
+        </div>
+
+      </div>
+
+      </dialog>
 
   <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
 
