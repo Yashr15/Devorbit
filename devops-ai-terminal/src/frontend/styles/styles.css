@@ -444,3 +444,144 @@ ul.checks li {
     padding: 12px;
     }
 }
+
+/* ==========================================
+   RESPONSIVE WORKSPACE LAYOUT
+   ========================================== */
+
+body {
+    min-width: 0;
+    min-height: 0;
+    align-items: stretch;
+}
+
+#terminal-pane {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+}
+
+#assistant-pane {
+    flex: 0 0 clamp(260px, 34vw, 420px);
+    min-width: 0;
+    max-width: 50%;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* Keep essential controls visible */
+
+#assistant-pane > .panel-header,
+#assistant-pane > .ai-control-bar,
+#assistant-pane > .ai-model-bar,
+#assistant-pane > .chat-input-bar {
+    flex-shrink: 0;
+}
+
+.panel-header {
+    min-height: 64px;
+    padding: 12px 14px;
+}
+
+.panel-header > div {
+    min-width: 0;
+}
+
+.connection-status {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Conversation scrolls independently */
+
+#explanations {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px;
+}
+
+.chat-message,
+.chat-bubble,
+.chat-content,
+.error-card,
+.code-container {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* Keep the composer at the bottom */
+
+.chat-input-bar {
+    flex: 0 0 auto;
+    align-items: stretch;
+    padding: 10px;
+    gap: 8px;
+}
+
+.chat-input-bar input {
+    width: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.chat-input-bar button {
+    flex-shrink: 0;
+    padding: 9px 12px;
+}
+
+/* Smaller desktop windows */
+
+@media (max-width: 850px) {
+    #assistant-pane {
+        flex-basis: 300px;
+    }
+
+    #terminal-pane {
+        padding: 8px;
+    }
+
+    #explanations {
+        padding: 12px;
+    }
+}
+
+@media (max-width: 620px) {
+    #assistant-pane {
+        flex-basis: 260px;
+    }
+
+    .panel-header {
+        padding: 10px;
+    }
+
+    .brand {
+        font-size: 12px;
+    }
+
+    .chat-input-bar {
+        padding: 8px;
+        gap: 6px;
+    }
+}
+
+/* Compact vertical layout */
+
+@media (max-height: 600px) {
+    .panel-header {
+        min-height: 52px;
+        padding: 8px 12px;
+    }
+
+    #explanations {
+        padding: 10px;
+    }
+
+    .chat-input-bar {
+        padding: 8px;
+    }
+}
