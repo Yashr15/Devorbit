@@ -131,46 +131,157 @@
 
     </div>
 
-    <section id="explanations">
+    <section id="explanations"
+         aria-label="AI conversation">
 
-      <div class="empty-state">
-        <strong>Welcome to DevOrbit AI</strong>
+  <div class="empty-state assistant-welcome">
 
-        Configure an AI provider to start chatting.
+    <div class="welcome-logo">
 
-        <br /><br />
+      <svg viewBox="0 0 48 48"
+           width="48"
+           height="48"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="1.8"
+           aria-hidden="true">
 
-        Automatic error analysis is optional.
-        You can use the terminal independently.
-      </div>
+        <circle cx="24" cy="24" r="6"
+                fill="currentColor"
+                stroke="none"/>
 
-    </section>
+        <ellipse cx="24" cy="24"
+                 rx="21" ry="10"
+                 transform="rotate(-40 24 24)"/>
 
-    <div class="ai-model-bar">
+        <ellipse cx="24" cy="24"
+                 rx="21" ry="10"
+                 transform="rotate(40 24 24)"/>
 
-      <label for="ai-model-select">Model</label>
-
-      <select id="ai-model-select" disabled>
-        <option value="">No provider configured</option>
-      </select>
-
-      <div class="model-label"
-           id="model-label"></div>
+      </svg>
 
     </div>
 
-    <form class="chat-input-bar" id="ask-form">
+    <h2>What are we building today?</h2>
 
-      <input type="text"
-             id="ask-input"
-             maxlength="2000"
-             placeholder="Configure an AI provider..."
-             autocomplete="off"
-             disabled />
+    <p>
+      Understand errors, explore commands and get
+      help with your development workflow.
+    </p>
 
-      <button type="submit" disabled>Ask</button>
+    <button type="button"
+            id="welcome-configure-ai"
+            class="welcome-configure-button">
 
-    </form>
+      <svg width="15" height="15"
+           viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="1.7"
+           aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <circle cx="12" cy="12" r="9"/>
+      </svg>
+
+      Configure AI provider
+
+    </button>
+
+  </div>
+
+</section>
+
+<div class="composer-container">
+
+  <form id="ask-form" class="ai-composer">
+
+    <textarea id="ask-input"
+              rows="2"
+              maxlength="2000"
+              placeholder="Configure an AI provider..."
+              aria-label="Message DevOrbit AI"
+              autocomplete="off"
+              spellcheck="true"
+              disabled></textarea>
+
+    <div class="composer-toolbar">
+
+      <div class="composer-model">
+
+        <svg class="composer-model-icon"
+             width="15"
+             height="15"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.7"
+             stroke-linejoin="round"
+             aria-hidden="true">
+
+          <path d="M12 2C12 8 16 12 22 12
+                   C16 12 12 16 12 22
+                   C12 16 8 12 2 12
+                   C8 12 12 8 12 2Z"/>
+
+        </svg>
+
+        <select id="ai-model-select"
+                aria-label="Select AI model"
+                disabled>
+
+          <option value="">
+            Select model
+          </option>
+
+        </select>
+
+      </div>
+
+      <div class="composer-spacer"></div>
+
+      <button type="submit"
+              id="ask-send-button"
+              class="composer-send-button"
+              aria-label="Send message"
+              title="Send message"
+              disabled>
+
+        <svg class="send-icon"
+             width="19"
+             height="19"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+
+          <path d="M12 19V5M5 12l7-7 7 7"/>
+
+        </svg>
+
+        <span class="send-spinner"
+              aria-hidden="true"></span>
+
+      </button>
+
+    </div>
+
+  </form>
+
+  <div id="model-label"
+       class="composer-model-label"></div>
+
+  <div class="composer-keyboard-hint">
+    Enter to send · Shift + Enter for a new line
+  </div>
+
+  <div class="composer-footer">
+    AI is optional. Your terminal works independently.
+  </div>
+
+</div>
 
     </aside>
 

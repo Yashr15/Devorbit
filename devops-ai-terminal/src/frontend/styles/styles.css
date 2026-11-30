@@ -743,3 +743,426 @@ body.workspace-resizing * {
         font-size: 10px;
     }
 }
+
+/* ==========================================
+   MODERN AI ASSISTANT
+   ========================================== */
+
+/* Welcome screen */
+
+#explanations:has(.assistant-welcome) {
+    display: flex;
+    flex-direction: column;
+}
+
+.assistant-welcome.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    flex: 1;
+    min-height: min-content;
+
+    gap: 16px;
+    padding: 28px 12px;
+    margin: 0;
+
+    background: transparent;
+    border: none;
+    border-radius: 0;
+
+    text-align: center;
+}
+
+.welcome-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 78px;
+    height: 78px;
+    flex-shrink: 0;
+
+    background: #20283a;
+    border: 1px solid #343d55;
+    border-radius: 22px;
+
+    color: #a5b4fc;
+    margin-bottom: 6px;
+}
+
+.assistant-welcome h2 {
+    color: #e2e8f0;
+    font-size: clamp(17px, 1.7vw, 23px);
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.025em;
+}
+
+.assistant-welcome p {
+    max-width: 300px;
+    color: #94a3b8;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.welcome-configure-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 8px;
+    padding: 10px 14px;
+    margin-top: 5px;
+
+    background: #20283a;
+    border: 1px solid #3b4661;
+    border-radius: 8px;
+
+    color: #a5b4fc;
+    font-size: 12px;
+    cursor: pointer;
+
+    transition:
+        background 150ms ease,
+        border-color 150ms ease;
+}
+
+.welcome-configure-button:hover {
+    background: #2b354d;
+    border-color: #68759b;
+}
+
+
+/* Composer container */
+
+.composer-container {
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 10px 12px 12px;
+
+    background: #141824;
+}
+
+.ai-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    min-width: 0;
+    padding: 12px;
+
+    background: #1b2030;
+    border: 1px solid #3b4261;
+    border-radius: 14px;
+
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease;
+}
+
+.ai-composer:focus-within {
+    border-color: #68759b;
+    box-shadow: 0 0 0 3px #7aa2f70c;
+}
+
+
+/* Multiline input */
+
+#ask-input {
+    display: block;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 52px;
+    max-height: 160px;
+
+    padding: 2px;
+    margin: 0;
+
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+
+    color: #e2e8f0;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.65;
+
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3b4261 transparent;
+}
+
+#ask-input::placeholder {
+    color: #778198;
+}
+
+#ask-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+
+/* Composer toolbar */
+
+.composer-toolbar {
+    display: flex;
+    align-items: center;
+
+    min-width: 0;
+    gap: 8px;
+}
+
+.composer-spacer {
+    flex: 1;
+}
+
+
+/* Integrated model selector */
+
+.composer-model {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+
+    min-width: 0;
+    max-width: calc(100% - 44px);
+
+    background: #252e42;
+    border: 1px solid #343d55;
+    border-radius: 7px;
+}
+
+.composer-model-icon {
+    position: absolute;
+    left: 9px;
+
+    color: #a5b4fc;
+    pointer-events: none;
+}
+
+.composer-model select {
+    appearance: none;
+    -webkit-appearance: none;
+
+    width: 100%;
+    min-width: 0;
+    max-width: 240px;
+
+    padding: 8px 28px 8px 30px;
+
+    background-color: transparent;
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a5b4fc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 14px;
+
+    border: none;
+    border-radius: 7px;
+
+    color: #c7d2fe;
+    color-scheme: dark;
+
+    font-family: inherit;
+    font-size: 11px;
+
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.composer-model select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.composer-model select option {
+    background: #1b2030;
+    color: #e2e8f0;
+}
+
+
+/* Send button */
+
+.composer-send-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex: 0 0 34px;
+
+    width: 34px;
+    height: 34px;
+    padding: 0;
+
+    background: #a5b4fc;
+    border: none;
+    border-radius: 9px;
+
+    color: #141824;
+    cursor: pointer;
+
+    transition:
+        background 150ms ease,
+        transform 150ms ease,
+        opacity 150ms ease;
+}
+
+.composer-send-button:not(:disabled):hover {
+    background: #c7d2fe;
+    transform: translateY(-1px);
+}
+
+.composer-send-button:not(:disabled):active {
+    transform: scale(0.95);
+}
+
+.composer-send-button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+
+/* Loading spinner */
+
+.send-spinner {
+    display: none;
+
+    width: 16px;
+    height: 16px;
+
+    border: 2px solid #14182440;
+    border-top-color: #141824;
+    border-radius: 50%;
+
+    animation: composer-spin 750ms linear infinite;
+}
+
+.ai-composer.is-loading .send-icon {
+    display: none;
+}
+
+.ai-composer.is-loading .send-spinner {
+    display: block;
+}
+
+.ai-composer.is-loading .composer-send-button {
+    opacity: 0.85;
+}
+
+@keyframes composer-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+
+/* Composer footer */
+
+.composer-model-label {
+    margin-top: 7px;
+
+    color: #a5b4fc;
+    font-size: 10px;
+    text-align: center;
+
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.composer-model-label:empty {
+    display: none;
+}
+
+.composer-keyboard-hint {
+    margin-top: 9px;
+
+    color: #778198;
+    font-size: 10px;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.composer-footer {
+    margin-top: 5px;
+
+    color: #778198;
+    font-size: 10px;
+    text-align: center;
+    line-height: 1.5;
+}
+
+
+/* Preserve multiline user messages */
+
+.chat-message.user .chat-bubble {
+    white-space: pre-wrap;
+}
+
+
+/* Responsive assistant layout */
+
+@media (max-height: 650px) {
+
+    .assistant-welcome.empty-state {
+        gap: 10px;
+        padding: 16px 8px;
+    }
+
+    .welcome-logo {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+    }
+
+    .welcome-logo svg {
+        width: 34px;
+        height: 34px;
+    }
+
+    #ask-input {
+        max-height: 110px;
+    }
+
+    .composer-keyboard-hint {
+        display: none;
+    }
+}
+
+@media (max-width: 650px) {
+
+    .composer-container {
+        padding: 8px;
+    }
+
+    .ai-composer {
+        padding: 9px;
+    }
+
+    .composer-model select {
+        font-size: 10px;
+    }
+
+    .composer-footer {
+        font-size: 9px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .composer-send-button,
+    .ai-composer,
+    .welcome-configure-button {
+        transition: none;
+    }
+
+    .send-spinner {
+        animation-duration: 1500ms;
+    }
+}
