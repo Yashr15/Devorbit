@@ -19,18 +19,57 @@ class AnthropicProvider {
         model: this.model,
         max_tokens: 800,
         system,
-        messages: [{ role: 'user', content: user }],
+        messages: [
+          { role: 'user', content: user },
+        ],
       }),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
+
     if (!res.ok) {
-      const body = (await res.text()).slice(0, 200);
-      throw new Error('anthropic returned HTTP ' + res.status + ': ' + body);
+      throw new Error(
+        'Anthropic returned HTTP ' + res.status
+      );
     }
+
     const data = await res.json();
-    const block = Array.isArray(data && data.content) ? data.content.find((b) => b && b.type === 'text') : null;
-    if (!block || typeof block.text !== 'string' || !block.text.trim()) throw new Error('anthropic returned no text.');
-    return block.text;
+
+    const text = Array.isArray(data?.content)
+      ? data.content
+          .filter(
+            block =>
+              block?.type === 'text' &&
+              typeof block.text === 'string'
+          )
+          .map(block => block.text)
+          .join('\n')
+          .trim()
+      : '';
+
+    if (!text) {
+      throw new Error('Anthropic returned no text.');
+    }
+
+    const inputTokens =
+      data.usage?.input_tokens ?? null;
+
+    const outputTokens =
+      data.usage?.output_tokens ?? null;
+
+    const totalTokens =
+      Number.isFinite(inputTokens) &&
+      Number.isFinite(outputTokens)
+        ? inputTokens + outputTokens
+        : null;
+
+    return {
+      text,
+      usage: {
+        inputTokens,
+        outputTokens,
+        totalTokens,
+      },
+    };
   }
 }
 

@@ -15,6 +15,7 @@ class ErrorInterceptor extends EventEmitter {
   }
 
   feedInput(data) {
+    data = data.replace(/\x1b\[(?:200|201)~/g, '');
     for (const ch of data) {
       if (ch === '\r' || ch === '\n') {
         const trimmed = this.currentInput.trim();
