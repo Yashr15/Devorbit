@@ -1,3 +1,7 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
 const { registerAiIPC } = require('./ai-ipc');
 
 const {
@@ -9,62 +13,178 @@ const {
   registerWorkspaceIPC
 } = require('./workspace-ipc');
 
-const { app, BrowserWindow, ipcMain } = require('electron');
-const path = require('path');
-
 const CHANNELS = require('../shared/ipc-channels');
-const { PtyManager } = require('../terminal/pty-manager');
-const { AssistantExplainer } = require('../assistant/explainer');
+
+const {
+  TerminalSessionManager
+} = require('../terminal/session-manager');
+
+const {
+  AssistantExplainer
+} = require('../assistant/explainer');
+
+// ==========================================
+// 1. APPLICATION STATE
+// ==========================================
 
 let mainWindow = null;
-let ptyManager = null;
 let aiManager = null;
-let lastErrorContext = null;
-let terminalStarted = false;
 
 let shuttingDown = false;
 let shutdownComplete = false;
 
-let lastCols = 0;
-let lastRows = 0;
+const terminalManager =
+  new TerminalSessionManager();
 
+const explainer =
+  new AssistantExplainer();
 
+const frontendPath = path.join(
+  __dirname,
+  '../frontend/index.html'
+);
 
+const frontendURL =
+  pathToFileURL(frontendPath).href;
 
-const explainer = new AssistantExplainer();
+// ==========================================
+// 2. IPC SECURITY
+// ==========================================
+
+function isTrustedSender(event) {
+
+  const frame = event.senderFrame;
+
+  return Boolean(
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    event.sender === mainWindow.webContents &&
+    frame &&
+    !frame.parent &&
+    frame.url === frontendURL
+  );
+
+}
+
+function validateSessionId(id) {
+
+  return (
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  );
+
+}
+
+// ==========================================
+// 3. RENDERER COMMUNICATION
+// ==========================================
 
 function sendToRenderer(channel, data) {
+
   if (
     !shuttingDown &&
     mainWindow &&
     !mainWindow.isDestroyed() &&
     !mainWindow.webContents.isDestroyed()
   ) {
-    mainWindow.webContents.send(channel, data);
+
+    mainWindow.webContents.send(
+      channel,
+      data
+    );
+
   }
+
 }
 
-function startTerminal() {
-  if (terminalStarted || shuttingDown) return;
+// ==========================================
+// 4. TERMINAL SESSION EVENTS
+// ==========================================
 
-  terminalStarted = true;
+function registerTerminalEvents() {
 
-  try {
-    ptyManager = new PtyManager();
+  terminalManager.on('data', payload => {
 
-    ptyManager.on('data', (data) => {
-      sendToRenderer(
-        CHANNELS.TERMINAL_OUTPUT,
-        data
-      );
-    });
+    sendToRenderer(
+      CHANNELS.TERMINAL_OUTPUT,
+      payload
+    );
 
-    ptyManager.on('error-detected', async (context) => {
-      lastErrorContext = context;
+  });
 
-      if (!aiManager || shuttingDown) return;
+  terminalManager.on('session-created', session => {
+
+    sendToRenderer(
+      CHANNELS.TERMINAL_CREATED,
+      session
+    );
+
+  });
+
+  terminalManager.on('session-selected', session => {
+
+    sendToRenderer(
+      CHANNELS.TERMINAL_SELECTED,
+      session
+    );
+
+  });
+
+  terminalManager.on('session-renamed', session => {
+
+    sendToRenderer(
+      CHANNELS.TERMINAL_RENAMED,
+      session
+    );
+
+  });
+
+  terminalManager.on('session-closed', payload => {
+
+    sendToRenderer(
+      CHANNELS.TERMINAL_CLOSED,
+      payload
+    );
+
+  });
+
+  terminalManager.on('session-exit', payload => {
+
+    sendToRenderer(
+      CHANNELS.TERMINAL_EXIT,
+      payload
+    );
+
+  });
+
+  terminalManager.on('session-error', payload => {
+
+    console.error(
+      '[DevOrbit] Terminal session error:',
+      payload.message
+    );
+
+    sendToRenderer(
+      CHANNELS.TERMINAL_ERROR,
+      payload
+    );
+
+  });
+
+  // ==========================================
+  // AUTOMATIC AI ERROR ANALYSIS
+  // ==========================================
+
+  terminalManager.on(
+    'error-detected',
+    async context => {
+
+      if (!aiManager || shuttingDown) {
+        return;
+      }
 
       try {
+
         const status = aiManager.getStatus();
 
         if (
@@ -74,7 +194,20 @@ function startTerminal() {
           return;
         }
 
-        const provider = aiManager.buildProvider();
+        const session =
+          terminalManager.getSession(
+            context.sessionId
+          );
+
+        if (
+          !session ||
+          session.status !== 'running'
+        ) {
+          return;
+        }
+
+        const provider =
+          aiManager.buildProvider();
 
         const result = await explainer.explain(
           context,
@@ -83,9 +216,17 @@ function startTerminal() {
 
         if (shuttingDown) return;
 
-        const currentStatus = aiManager.getStatus();
+        const currentStatus =
+          aiManager.getStatus();
+
+        const currentSession =
+          terminalManager.getSession(
+            context.sessionId
+          );
 
         if (
+          !currentSession ||
+          currentSession.status !== 'running' ||
           !currentStatus.automaticAnalysis ||
           currentStatus.activeProvider?.id !==
             status.activeProvider?.id
@@ -95,88 +236,316 @@ function startTerminal() {
 
         sendToRenderer(
           CHANNELS.ERROR_DETECTED,
-          result
+          {
+            ...result,
+            sessionId: context.sessionId,
+            sessionName: currentSession.name
+          }
         );
 
       } catch {
+
         console.error(
           '[DevOrbit] Automatic AI analysis failed.'
         );
+
       }
-    });
 
-  } catch (error) {
-    terminalStarted = false;
+    }
+  );
 
-    console.error(
-      'PTY initialization failed:',
-      error
-    );
-  }
 }
 
-function registerIpcHandlers() {
+// ==========================================
+// 5. SAFE IPC HANDLER WRAPPER
+// ==========================================
 
-  ipcMain.on(CHANNELS.TERMINAL_READY, () => {
-    startTerminal();
-  });
+function registerHandler(channel, handler) {
 
-  ipcMain.on(CHANNELS.TERMINAL_INPUT, (_event, data) => {
-    if (
-      shuttingDown ||
-      typeof data !== 'string' ||
-      data.length > 10000 ||
-      !ptyManager
-    ) {
-      return;
-    }
-
-    ptyManager.write(data);
-  });
-
-  ipcMain.on(
-    CHANNELS.TERMINAL_RESIZE,
-    (_event, dimensions) => {
+  ipcMain.handle(
+    channel,
+    async (event, ...args) => {
 
       if (
         shuttingDown ||
-        !ptyManager ||
-        !dimensions
+        !isTrustedSender(event)
       ) {
-        return;
+
+        return {
+          success: false,
+          error: 'Request not allowed.'
+        };
+
       }
-
-      const { cols, rows } = dimensions;
-
-      if (
-        !Number.isInteger(cols) ||
-        !Number.isInteger(rows) ||
-        cols < 2 ||
-        rows < 2 ||
-        cols > 500 ||
-        rows > 200
-      ) {
-        return;
-      }
-
-      if (cols === lastCols && rows === lastRows) {
-        return;
-      }
-
-      lastCols = cols;
-      lastRows = rows;
 
       try {
-        ptyManager.resize(cols, rows);
+
+        const data = await handler(...args);
+
+        return {
+          success: true,
+          data
+        };
 
       } catch (error) {
-        console.error(
-          'PTY resize failed:',
-          error.message
-        );
+
+        return {
+          success: false,
+          error: error.message
+        };
+
       }
+
     }
   );
+
+}
+
+// ==========================================
+// 6. TERMINAL IPC HANDLERS
+// ==========================================
+
+function registerTerminalIPC() {
+
+  // Existing terminal initialization.
+  // Retained for frontend compatibility.
+
+  ipcMain.on(
+    CHANNELS.TERMINAL_READY,
+    event => {
+
+      if (
+        shuttingDown ||
+        !isTrustedSender(event)
+      ) {
+        return;
+      }
+
+      if (
+        terminalManager.listSessions().length > 0
+      ) {
+        return;
+      }
+
+      try {
+
+        terminalManager.createSession();
+
+      } catch (error) {
+
+        console.error(
+          '[DevOrbit] Terminal initialization failed:',
+          error.message
+        );
+
+        sendToRenderer(
+          CHANNELS.TERMINAL_ERROR,
+          {
+            sessionId: null,
+            message: error.message
+          }
+        );
+
+      }
+
+    }
+  );
+
+  // Create independent terminal session.
+
+  registerHandler(
+    CHANNELS.TERMINAL_CREATE,
+    () => {
+
+      // Temporary resource protection.
+      // Prevent accidental unlimited shell creation.
+
+      if (
+        terminalManager.listSessions().length >= 32
+      ) {
+
+        throw new Error(
+          'Maximum of 32 terminal sessions reached.'
+        );
+
+      }
+
+      return terminalManager.createSession();
+
+    }
+  );
+
+  // List existing terminal sessions.
+
+  registerHandler(
+    CHANNELS.TERMINAL_LIST,
+    () => terminalManager.listSessions()
+  );
+
+  // Switch active terminal.
+
+  registerHandler(
+    CHANNELS.TERMINAL_SELECT,
+    id => {
+
+      if (!validateSessionId(id)) {
+        throw new Error('Invalid terminal ID.');
+      }
+
+      return terminalManager.selectSession(id);
+
+    }
+  );
+
+  // Rename terminal.
+
+  registerHandler(
+    CHANNELS.TERMINAL_RENAME,
+    (id, name) => {
+
+      if (!validateSessionId(id)) {
+        throw new Error('Invalid terminal ID.');
+      }
+
+      return terminalManager.renameSession(
+        id,
+        name
+      );
+
+    }
+  );
+
+  // Close terminal.
+
+  registerHandler(
+    CHANNELS.TERMINAL_CLOSE,
+    async id => {
+
+      if (!validateSessionId(id)) {
+        throw new Error('Invalid terminal ID.');
+      }
+
+      return terminalManager.closeSession(id);
+
+    }
+  );
+
+  // ==========================================
+  // TERMINAL INPUT
+  // ==========================================
+
+  ipcMain.on(
+    CHANNELS.TERMINAL_INPUT,
+    (event, payload) => {
+
+      if (
+        shuttingDown ||
+        !isTrustedSender(event)
+      ) {
+        return;
+      }
+
+      let sessionId;
+      let data;
+
+      // Support existing single-terminal frontend.
+
+      if (typeof payload === 'string') {
+
+        sessionId =
+          terminalManager.activeSessionId;
+
+        data = payload;
+
+      } else if (
+        payload &&
+        typeof payload === 'object'
+      ) {
+
+        sessionId = payload.sessionId;
+        data = payload.data;
+
+      }
+
+      if (
+        !validateSessionId(sessionId) ||
+        typeof data !== 'string' ||
+        data.length > 10000
+      ) {
+        return;
+      }
+
+      try {
+
+        terminalManager.write(
+          sessionId,
+          data
+        );
+
+      } catch (error) {
+
+        console.error(
+          '[DevOrbit] Terminal input failed:',
+          error.message
+        );
+
+      }
+
+    }
+  );
+
+  // ==========================================
+  // TERMINAL RESIZE
+  // ==========================================
+
+  ipcMain.on(
+    CHANNELS.TERMINAL_RESIZE,
+    (event, payload) => {
+
+      if (
+        shuttingDown ||
+        !isTrustedSender(event) ||
+        !payload ||
+        typeof payload !== 'object'
+      ) {
+        return;
+      }
+
+      const sessionId =
+        payload.sessionId ??
+        terminalManager.activeSessionId;
+
+      if (!validateSessionId(sessionId)) {
+        return;
+      }
+
+      try {
+
+        terminalManager.resize(
+          sessionId,
+          payload.cols,
+          payload.rows
+        );
+
+      } catch (error) {
+
+        console.error(
+          '[DevOrbit] Terminal resize failed:',
+          error.message
+        );
+
+      }
+
+    }
+  );
+
+}
+
+// ==========================================
+// 7. MANUAL AI CONVERSATIONS
+// ==========================================
+
+function registerAssistantIPC() {
 
   ipcMain.on(
     CHANNELS.ASSISTANT_ASK,
@@ -184,6 +553,7 @@ function registerIpcHandlers() {
 
       if (
         shuttingDown ||
+        !isTrustedSender(event) ||
         typeof question !== 'string' ||
         !question.trim() ||
         question.length > 2000
@@ -193,46 +563,76 @@ function registerIpcHandlers() {
 
       const sender = event.sender;
 
+      // Capture the active terminal when
+      // the user submits the question.
+
+      const sessionId =
+        terminalManager.activeSessionId;
+      
+      const sessionName =
+        terminalManager.getSession(sessionId)?.name ||
+        null;
+
       try {
+
         if (!aiManager) {
+
           throw new Error(
             'AI configuration is unavailable.'
           );
+
         }
 
-        const status = aiManager.getStatus();
+        const status =
+          aiManager.getStatus();
 
         if (!status.configured) {
+
           throw new Error(
             'Configure an AI provider in Settings first.'
           );
+
         }
 
-        const provider = aiManager.buildProvider();
+        const provider =
+          aiManager.buildProvider();
 
-        const reply = await explainer.answerQuestion(
-          question.trim(),
+        // Never use another terminal's error context.
 
-          status.automaticAnalysis
-            ? lastErrorContext
-            : null,
+        const context =
+          status.automaticAnalysis && sessionId
+            ? terminalManager.getLastErrorContext(
+                sessionId
+              )
+            : null;
 
-          provider
-        );
+        const reply =
+          await explainer.answerQuestion(
+            question.trim(),
+            context,
+            provider
+          );
 
         if (
           !shuttingDown &&
           !sender.isDestroyed()
         ) {
+
           sender.send(
             CHANNELS.ASSISTANT_REPLY,
-            reply
+            {
+              ...reply,
+              sessionId,
+              sessionName
+            }
           );
+
         }
 
       } catch (error) {
+
         console.error(
-          'Assistant question failed:',
+          '[DevOrbit] Assistant question failed:',
           error.message
         );
 
@@ -240,111 +640,207 @@ function registerIpcHandlers() {
           !shuttingDown &&
           !sender.isDestroyed()
         ) {
-          sender.send(CHANNELS.ASSISTANT_REPLY, {
-            type: 'chat',
-            answer: `Unable to get an AI response: ${error.message}`,
-          });
+
+          sender.send(
+            CHANNELS.ASSISTANT_REPLY,
+            {
+              type: 'chat',
+              answer:
+                `Unable to get an AI response: ${error.message}`,
+              sessionId,
+              sessionName
+            }
+          );
+
         }
+
       }
+
     }
   );
+
 }
+
+// ==========================================
+// 8. CREATE APPLICATION WINDOW
+// ==========================================
 
 function createWindow() {
 
   mainWindow = new BrowserWindow({
+
     width: 1280,
     height: 780,
+
     minWidth: 800,
     minHeight: 500,
+
     title: 'DevOrbit',
+
     backgroundColor: '#0f111a',
 
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+
+      preload: path.join(
+        __dirname,
+        'preload.js'
+      ),
+
       contextIsolation: true,
+
       nodeIntegration: false,
-      sandbox: false,
-    },
+
+      sandbox: false
+
+    }
+
   });
 
-  mainWindow.loadFile(
-    path.join(__dirname, '../frontend/index.html')
+  // Prevent unexpected external navigation.
+
+  mainWindow.webContents.on(
+    'will-navigate',
+    (event, url) => {
+
+      if (url !== frontendURL) {
+        event.preventDefault();
+      }
+
+    }
   );
 
+  mainWindow.webContents.setWindowOpenHandler(
+    () => ({
+      action: 'deny'
+    })
+  );
+
+  mainWindow.loadFile(frontendPath);
+
   mainWindow.on('closed', () => {
+
     mainWindow = null;
+
   });
+
 }
 
-// Register existing terminal and assistant IPC.
-registerIpcHandlers();
+// ==========================================
+// 9. REGISTER APPLICATION SERVICES
+// ==========================================
 
-// Initialize the database and workspace.
+registerTerminalEvents();
+
+registerTerminalIPC();
+
+registerAssistantIPC();
+
+// ==========================================
+// 10. APPLICATION INITIALIZATION
+// ==========================================
+
 app.whenReady().then(() => {
-  initializeDatabase(app.getPath('userData'));
+
+  initializeDatabase(
+    app.getPath('userData')
+  );
 
   registerWorkspaceIPC();
 
   aiManager = registerAiIPC();
 
-  console.log('[DevOrbit] Database initialized.');
-  console.log('[DevOrbit] Workspace IPC registered.');
-  console.log('[DevOrbit] AI configuration IPC registered.');
+  console.log(
+    '[DevOrbit] Database initialized.'
+  );
+
+  console.log(
+    '[DevOrbit] Workspace IPC registered.'
+  );
+
+  console.log(
+    '[DevOrbit] AI configuration IPC registered.'
+  );
+
+  console.log(
+    '[DevOrbit] Terminal session manager initialized.'
+  );
 
   createWindow();
+
 });
 
-// Route window closure through the same
-// graceful shutdown lifecycle.
+// ==========================================
+// 11. WINDOW LIFECYCLE
+// ==========================================
+
 app.on('window-all-closed', () => {
+
   app.quit();
+
 });
 
-// Graceful application shutdown.
-app.on('before-quit', (event) => {
+// ==========================================
+// 12. GRACEFUL APPLICATION SHUTDOWN
+// ==========================================
 
-  // Allow Electron to quit after cleanup.
+app.on('before-quit', event => {
+
   if (shutdownComplete) return;
 
-  // Prevent Electron from exiting prematurely.
   event.preventDefault();
 
-  // Prevent duplicate shutdown operations.
   if (shuttingDown) return;
 
   shuttingDown = true;
 
   (async () => {
+
     try {
-      console.log('[DevOrbit] Shutting down...');
 
-      if (ptyManager) {
-        console.log('[DevOrbit] Closing terminal...');
+      console.log(
+        '[DevOrbit] Shutting down...'
+      );
 
-        await ptyManager.kill();
+      const count =
+        terminalManager.listSessions().length;
 
-        console.log('[DevOrbit] Terminal closed.');
-      }
+      console.log(
+        `[DevOrbit] Closing ${count} terminal session(s)...`
+      );
 
-      ptyManager = null;
-      terminalStarted = false;
+      await terminalManager.closeAll();
+
+      console.log(
+        '[DevOrbit] All terminal sessions closed.'
+      );
 
       closeDatabase();
 
-      console.log('[DevOrbit] Database closed.');
+      console.log(
+        '[DevOrbit] Database closed.'
+      );
 
       shutdownComplete = true;
 
-      console.log('[DevOrbit] Shutdown complete.');
+      console.log(
+        '[DevOrbit] Shutdown complete.'
+      );
 
       app.quit();
 
     } catch (error) {
+
       console.error(
         '[DevOrbit] Shutdown paused:',
         error.message
       );
+
+      // Permit another application quit attempt.
+
+      shuttingDown = false;
+
     }
+
   })();
+
 });

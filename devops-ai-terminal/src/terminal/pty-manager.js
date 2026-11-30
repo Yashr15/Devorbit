@@ -153,80 +153,146 @@ class PtyManager extends EventEmitter {
   }
 
   kill() {
-    if (this.shutdownPromise) {
-      return this.shutdownPromise;
-    }
 
-    this.closed = true;
-
-    const terminal = this.ptyProcess;
-
-    this.dataSubscription?.dispose();
-
-    this.shutdownPromise = new Promise((resolve, reject) => {
-      let escalation;
-      let deadline;
-
-      const cleanup = () => {
-        clearTimeout(escalation);
-        clearTimeout(deadline);
-        this.removeListener('exit', finish);
-      };
-
-      const finish = () => {
-        cleanup();
-
-        // Allow the native exit callback to return
-        // before disposing the remaining subscription.
-        setImmediate(() => {
-          this.exitSubscription?.dispose();
-          this.ptyProcess = null;
-          resolve();
-        });
-      };
-
-      if (!terminal || this.exited) {
-        return finish();
-      }
-
-      this.once('exit', finish);
-
-      // Escalate if graceful termination takes too long.
-      escalation = setTimeout(() => {
-        try {
-          terminal.kill('SIGKILL');
-        } catch (error) {
-          console.error(
-            'PTY escalation:',
-            error.message
-          );
-        }
-      }, 2000);
-
-      // Do not continue Electron shutdown if the
-      // terminal's exit has not been confirmed.
-      deadline = setTimeout(() => {
-        cleanup();
-
-        reject(
-          new Error(
-            'PTY exit was not confirmed; shutdown paused.'
-          )
-        );
-      }, 5000);
-
-      try {
-        terminal.kill();
-      } catch (error) {
-        console.error(
-          'PTY shutdown:',
-          error.message
-        );
-      }
-    });
-
+  if (this.shutdownPromise) {
     return this.shutdownPromise;
   }
+
+  this.closed = true;
+
+  const terminal = this.ptyProcess;
+
+  this.dataSubscription?.dispose();
+
+  this.dataSubscription = null;
+
+  const attempt = new Promise((resolve, reject) => {
+
+    let escalation;
+    let deadline;
+    let settled = false;
+
+    const cleanup = () => {
+
+      clearTimeout(escalation);
+
+      clearTimeout(deadline);
+
+      this.removeListener('exit', finish);
+
+    };
+
+    const finish = () => {
+
+      if (settled) return;
+
+      settled = true;
+
+      cleanup();
+
+      // Allow the native callback to return
+      // before disposing its subscription.
+
+      setImmediate(() => {
+
+        this.exitSubscription?.dispose();
+
+        this.exitSubscription = null;
+
+        this.ptyProcess = null;
+
+        resolve();
+
+      });
+
+    };
+
+    if (!terminal || this.exited) {
+
+      finish();
+
+      return;
+
+    }
+
+    this.once('exit', finish);
+
+    // Escalate if graceful termination fails.
+
+    escalation = setTimeout(() => {
+
+      if (settled || this.exited) return;
+
+      try {
+
+        terminal.kill('SIGKILL');
+
+      } catch (error) {
+
+        console.error(
+          '[DevOrbit] PTY escalation:',
+          error.message
+        );
+
+      }
+
+    }, 2000);
+
+    // Never report successful cleanup unless
+    // the native process exit is confirmed.
+
+    deadline = setTimeout(() => {
+
+      if (settled) return;
+
+      if (this.exited) {
+
+        finish();
+
+        return;
+
+      }
+
+      settled = true;
+
+      cleanup();
+
+      reject(
+        new Error(
+          'PTY exit was not confirmed. Closure can be retried.'
+        )
+      );
+
+    }, 5000);
+
+    try {
+
+      terminal.kill();
+
+    } catch (error) {
+
+      console.error(
+        '[DevOrbit] PTY shutdown:',
+        error.message
+      );
+
+    }
+
+  });
+
+  this.shutdownPromise = attempt.catch(error => {
+
+    // Allow a subsequent termination attempt.
+
+    this.shutdownPromise = null;
+
+    throw error;
+
+  });
+
+  return this.shutdownPromise;
+
+}
 }
 
 module.exports = { PtyManager };

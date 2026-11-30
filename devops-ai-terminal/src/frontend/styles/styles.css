@@ -1166,3 +1166,359 @@ body.workspace-resizing * {
         animation-duration: 1500ms;
     }
 }
+
+/* ==========================================
+   MULTI-TERMINAL WORKSPACE
+   ========================================== */
+
+#terminal-pane.multi-terminal-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #0f111a;
+}
+
+/* ==========================================
+   TERMINAL TAB TOOLBAR
+   ========================================== */
+
+.terminal-tab-toolbar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 39px;
+  padding: 0 6px;
+  gap: 4px;
+  background: #151925;
+  border-bottom: 1px solid #292f40;
+}
+
+.terminal-tab-list {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #343d52 transparent;
+}
+
+/* ==========================================
+   INDIVIDUAL TERMINAL TABS
+   ========================================== */
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 105px;
+  max-width: 220px;
+  height: 30px;
+  padding: 0 3px;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.terminal-tab:hover {
+  background: #202635;
+}
+
+.terminal-tab.is-active {
+  background: #252d40;
+  border-color: #39445e;
+}
+
+.terminal-tab.is-exited {
+  opacity: 0.65;
+}
+
+.terminal-tab.is-closing {
+  opacity: 0.45;
+}
+
+/* ==========================================
+   TAB SELECTION BUTTON
+   ========================================== */
+
+.terminal-tab-select {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 5px;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  color: #8994ac;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.terminal-tab-select[hidden] {
+  display: none;
+}
+
+.terminal-tab.is-active .terminal-tab-select {
+  color: #d5def5;
+}
+
+.terminal-tab-icon {
+  flex-shrink: 0;
+  font-family: Menlo, Monaco, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #78849e;
+}
+
+.terminal-tab.is-active .terminal-tab-icon {
+  color: #9db7ff;
+}
+
+.terminal-tab-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================
+   CLOSE TAB BUTTON
+   ========================================== */
+
+.terminal-tab-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 21px;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #77829b;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.terminal-tab-close:hover {
+  background: #42303d;
+  color: #f4a3ac;
+}
+
+/* ==========================================
+   NEW TERMINAL BUTTON
+   ========================================== */
+
+.terminal-add-button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #9aa7c2;
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.terminal-add-button:hover {
+  background: #293247;
+  color: #c5d4ff;
+}
+
+.terminal-add-button:disabled,
+.terminal-tab-close:disabled,
+.terminal-tab-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   TERMINAL SESSION VIEWPORT
+   ========================================== */
+
+.terminal-session-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #0f111a;
+}
+
+.terminal-session-view {
+  position: absolute;
+  inset: 0;
+  padding: 8px 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.terminal-session-view[hidden] {
+  display: none;
+}
+
+.terminal-session-view .xterm {
+  height: 100%;
+}
+
+/* ==========================================
+   INLINE TERMINAL RENAMING
+   ========================================== */
+
+.terminal-rename-input {
+  flex: 1;
+  width: 120px;
+  min-width: 0;
+  height: 23px;
+  padding: 2px 5px;
+  border: 1px solid #7aa2f7;
+  border-radius: 4px;
+  outline: none;
+  background: #141925;
+  color: #d5def5;
+  font: inherit;
+  font-size: 12px;
+}
+
+/* ==========================================
+   TERMINAL STATUS BAR
+   ========================================== */
+
+.terminal-session-status {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 25px;
+  padding: 4px 10px;
+  border-top: 1px solid #292f40;
+  background: #151925;
+  color: #8290aa;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.terminal-session-status[data-error="true"] {
+  color: #f4a3ac;
+}
+
+/* ==========================================
+   EMPTY TERMINAL WORKSPACE
+   ========================================== */
+
+.terminal-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+.terminal-empty-state[hidden] {
+  display: none;
+}
+
+.terminal-empty-state h3 {
+  color: #c0caf5;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.terminal-empty-state p {
+  color: #8290aa;
+  font-size: 12px;
+}
+
+.terminal-empty-button {
+  margin-top: 5px;
+  padding: 9px 16px;
+  border: 1px solid #435477;
+  border-radius: 7px;
+  background: #26334e;
+  color: #c7d7ff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.terminal-empty-button:hover {
+  background: #344465;
+}
+
+.terminal-empty-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   KEYBOARD ACCESSIBILITY
+   ========================================== */
+
+.terminal-tab-select:focus-visible,
+.terminal-tab-close:focus-visible,
+.terminal-add-button:focus-visible,
+.terminal-empty-button:focus-visible {
+  outline: 2px solid #7aa2f7;
+  outline-offset: -2px;
+}
+
+/* ==========================================
+   REDUCED MOTION
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-tab {
+    transition: none;
+  }
+}
+
+/* ==========================================
+   AI TERMINAL SESSION IDENTIFICATION
+   ========================================== */
+
+.ai-session-label {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 9px;
+  padding: 5px 8px;
+  border: 1px solid #35415c;
+  border-radius: 5px;
+  background: #20283b;
+  color: #9db7ff;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-message .ai-session-label {
+  margin-top: 4px;
+  margin-bottom: 7px;
+}

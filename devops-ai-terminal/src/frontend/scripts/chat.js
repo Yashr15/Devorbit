@@ -144,6 +144,21 @@
 
       card.className = 'error-card';
 
+      // Identify the terminal that generated the error.
+
+      if (exp.sessionId) {
+
+        card.dataset.sessionId = exp.sessionId;
+
+        addText(
+          card,
+          'div',
+          'ai-session-label',
+          `>_ ${exp.sessionName || 'Terminal'} · Automatic analysis`
+        );
+
+      }
+
       addText(
         card,
         'div',
@@ -274,7 +289,8 @@
     function addChatMessage(
       role,
       message,
-      meta = null
+      meta = null,
+      session = null
     ) {
 
       clearEmptyState();
@@ -293,6 +309,21 @@
           ? 'You'
           : 'DevOrbit AI'
       );
+
+      // Display the terminal associated with this request.
+
+      if (role === 'assistant' && session?.id) {
+
+        wrapper.dataset.sessionId = session.id;
+
+        addText(
+          wrapper,
+          'div',
+          'ai-session-label',
+          `>_ ${session.name || 'Terminal'} · Chat request`
+        );
+
+      }
 
       const bubble =
         document.createElement('div');
@@ -589,7 +620,11 @@
           'assistant',
           reply?.answer ||
           'The assistant returned an empty response.',
-          meta
+          meta,
+          {
+            id: reply?.sessionId || null,
+            name: reply?.sessionName || null
+          }
         );
 
         resizeComposer();

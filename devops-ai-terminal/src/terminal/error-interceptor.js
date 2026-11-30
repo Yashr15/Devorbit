@@ -28,7 +28,13 @@ class ErrorInterceptor extends EventEmitter {
       } else if (ch === '\u007f' || ch === '\b') {
         this.currentInput = this.currentInput.slice(0, -1);
       } else if (ch >= ' ' && ch <= '~') {
-        this.currentInput += ch;
+        // Prevent unlimited command capture.
+
+        if (this.currentInput.length < 8192) {
+
+          this.currentInput += ch;
+
+        }
       }
     }
   }
@@ -36,7 +42,14 @@ class ErrorInterceptor extends EventEmitter {
   feedOutput(chunk) {
     if (!this.isCapturing) return;
 
-    this.outputBuffer += chunk;
+    // Retain recent output without allowing
+    // unlimited memory growth.
+
+    const MAX_OUTPUT_BUFFER = 64 * 1024;
+
+    this.outputBuffer = (
+      this.outputBuffer + chunk
+    ).slice(-MAX_OUTPUT_BUFFER);
 
     const match = this.outputBuffer.match(OSC_REGEX);
     if (match) {
