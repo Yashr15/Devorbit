@@ -1721,3 +1721,46 @@ body.workspace-resizing * {
 .split-horizontal.split-resizing * {
   cursor: row-resize !important;
 }
+
+/* ==========================================
+   RECURSIVE TERMINAL WORKSPACE
+   ========================================== */
+
+.terminal-session-view {
+  box-sizing: border-box;
+}
+
+.terminal-nested-divider {
+  position: absolute;
+  z-index: 10;
+
+  background: #343d55;
+
+  touch-action: none;
+  user-select: none;
+}
+
+.terminal-nested-divider[data-direction="vertical"] {
+  cursor: col-resize;
+}
+
+.terminal-nested-divider[data-direction="horizontal"] {
+  cursor: row-resize;
+}
+
+.terminal-nested-divider:hover,
+.terminal-nested-divider:focus-visible,
+.terminal-nested-divider.is-dragging {
+  background: #7aa2f7;
+  outline: none;
+}
+
+.terminal-session-viewport.is-split
+.terminal-session-view {
+  border: 1px solid transparent;
+}
+
+.terminal-session-viewport.is-split
+.terminal-session-view.is-focused-terminal {
+  border-color: #52678e;
+}
