@@ -1,54 +1,264 @@
-const CONFIDENCE = new Set(['low', 'medium', 'high']);
 
-const clean = (s, max) =>
-  String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
-const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+'use strict';
 
-function parseModelJson(text) {
-  let t = String(text).trim();
-  const fence = t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  if (fence) t = fence[1];
-  const start = t.indexOf('{');
-  const end = t.lastIndexOf('}');
-  if (start === -1 || end <= start) throw new Error('The model did not return JSON.');
-  try {
-    return JSON.parse(t.slice(start, end + 1));
-  } catch (_e) {
-    throw new Error('The model returned malformed JSON.');
+const CONFIDENCE = new Set([
+  'low',
+  'medium',
+  'high'
+]);
+
+const LIMITS = Object.freeze({
+  response: 65536,
+  summary: 300,
+  likelyCause: 500,
+  evidence: 3,
+  nextSteps: 4,
+  nextStep: 300
+});
+
+function cleanText(value, maxLength) {
+  if (typeof value !== 'string') {
+    return '';
   }
+
+  const text = value
+    .replace(
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,
+      ''
+    )
+    .trim();
+
+  return Array.from(text)
+    .slice(0, maxLength)
+    .join('');
 }
 
-// outputText = the redacted terminal output that was actually sent.
-// Evidence lines the model "quotes" must really appear in it, otherwise they
-// are dropped and confidence is forced to "low" (guards against invented quotes).
-function validateExplanation(obj, outputText) {
-  if (!obj || typeof obj !== 'object') throw new Error('The model answer was not an object.');
-  if (typeof obj.summary !== 'string' || !obj.summary.trim()) throw new Error('The model answer had no summary.');
-  if (typeof obj.likelyCause !== 'string' || !obj.likelyCause.trim()) throw new Error('The model answer had no likely cause.');
+function parseModelJson(text) {
+  if (
+    typeof text !== 'string' ||
+    !text.trim()
+  ) {
+    throw new Error(
+      'The model did not return JSON.'
+    );
+  }
 
-  const lines = String(outputText).split(/\r?\n/).map(norm);
-  const claimed = (Array.isArray(obj.evidence) ? obj.evidence : [])
-    .filter((x) => typeof x === 'string')
-    .map(norm)
-    .filter((x) => x.length >= 4);
-  const verified = claimed.filter((e) => lines.some((l) => l.includes(e))).slice(0, 3);
+  if (text.length > LIMITS.response) {
+    throw new Error(
+      'The model response exceeded the allowed size.'
+    );
+  }
 
-  const nextSteps = (Array.isArray(obj.nextSteps) ? obj.nextSteps : [])
-    .filter((x) => typeof x === 'string' && x.trim())
-    .slice(0, 4)
-    .map((x) => clean(x, 200));
+  let content = text.trim();
 
-  let confidence = CONFIDENCE.has(obj.confidence) ? obj.confidence : 'low';
-  if (claimed.length > 0 && verified.length === 0) confidence = 'low';
+  // Accept a single JSON Markdown fence
+  // for compatibility with real AI providers.
+  const fence = content.match(
+    /^```(?:json)?\s*([\s\S]*?)\s*```$/i
+  );
+
+  if (fence) {
+    content = fence[1].trim();
+  }
+
+  let parsed;
+
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new Error(
+      'The model returned malformed JSON.'
+    );
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed)
+  ) {
+    throw new Error(
+      'The model answer was not an object.'
+    );
+  }
+
+  return parsed;
+}
+
+function validateExplanation(
+  obj,
+  outputText,
+  contextMetadata = {}
+) {
+  if (
+    !obj ||
+    typeof obj !== 'object' ||
+    Array.isArray(obj)
+  ) {
+    throw new Error(
+      'The model answer was not an object.'
+    );
+  }
+
+  const summary = cleanText(
+    obj.summary,
+    LIMITS.summary
+  );
+
+  if (!summary) {
+    throw new Error(
+      'The model answer had no summary.'
+    );
+  }
+
+  const likelyCause = cleanText(
+    obj.likelyCause,
+    LIMITS.likelyCause
+  );
+
+  if (!likelyCause) {
+    throw new Error(
+      'The model answer had no likely cause.'
+    );
+  }
+
+  // Evidence must match complete lines from
+  // the redacted terminal output exactly.
+
+  const output =
+    typeof outputText === 'string'
+      ? outputText
+      : '';
+
+  const availableLines = new Set(
+    output.split(/\r?\n/)
+  );
+
+  const claimedEvidence =
+    Array.isArray(obj.evidence)
+      ? obj.evidence
+      : [];
+
+  const verifiedEvidence = [];
+
+  const seenEvidence = new Set();
+
+  let evidenceDropped = 0;
+  let unsupportedEvidence = 0;
+
+  for (const claim of claimedEvidence) {
+    if (
+      typeof claim !== 'string' ||
+      !claim.trim() ||
+      !availableLines.has(claim)
+    ) {
+      evidenceDropped++;
+      unsupportedEvidence++;
+      continue;
+    }
+
+    if (
+      seenEvidence.has(claim) ||
+      verifiedEvidence.length >= LIMITS.evidence
+    ) {
+      evidenceDropped++;
+      continue;
+    }
+
+    seenEvidence.add(claim);
+
+    // Preserve the exact verified line.
+    verifiedEvidence.push(claim);
+  }
+
+  const nextSteps = [];
+
+  const seenSteps = new Set();
+
+  const proposedSteps =
+    Array.isArray(obj.nextSteps)
+      ? obj.nextSteps
+      : [];
+
+  for (const proposed of proposedSteps) {
+    const step = cleanText(
+      proposed,
+      LIMITS.nextStep
+    );
+
+    if (
+      !step ||
+      seenSteps.has(step)
+    ) {
+      continue;
+    }
+
+    seenSteps.add(step);
+    nextSteps.push(step);
+
+    if (
+      nextSteps.length >= LIMITS.nextSteps
+    ) {
+      break;
+    }
+  }
+
+  let confidence =
+    CONFIDENCE.has(obj.confidence)
+      ? obj.confidence
+      : 'low';
+
+  // Missing or unsupported evidence must
+  // not produce a high-confidence explanation.
+
+  if (
+    verifiedEvidence.length === 0 ||
+    unsupportedEvidence > 0
+  ) {
+    confidence = 'low';
+  }
+
+  const contextTruncated = Boolean(
+    contextMetadata?.commandTruncated ||
+    contextMetadata?.cwdTruncated ||
+    contextMetadata?.outputTruncated
+  );
+
+  if (
+    contextTruncated &&
+    confidence === 'high'
+  ) {
+    confidence = 'medium';
+  }
 
   return {
-    summary: clean(obj.summary, 300),
-    likelyCause: clean(obj.likelyCause, 500),
-    evidence: verified.map((e) => clean(e, 300)),
+    summary,
+
+    likelyCause,
+
+    evidence: verifiedEvidence,
+
     nextSteps,
+
     confidence,
-    evidenceDropped: claimed.length - verified.length,
+
+    evidenceDropped,
+
+    validation: {
+      claimedEvidenceCount:
+        claimedEvidence.length,
+
+      verifiedEvidenceCount:
+        verifiedEvidence.length,
+
+      unsupportedEvidenceCount:
+        unsupportedEvidence,
+
+      contextTruncated
+    }
   };
 }
 
-module.exports = { parseModelJson, validateExplanation };
+module.exports = {
+  parseModelJson,
+  validateExplanation
+};
