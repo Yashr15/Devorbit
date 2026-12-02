@@ -887,10 +887,7 @@ function handleAssistantQuestion(payload) {
     return;
   }
 
-  const input =
-    typeof payload === 'string'
-      ? { question: payload }
-      : payload;
+  const input = payload;
 
   if (
     !input ||
@@ -902,20 +899,16 @@ function handleAssistantQuestion(payload) {
 
   const status = aiManager.getStatus();
 
-  const requestedSessionId =
-    input.sessionId === undefined
-      ? terminalManager.activeSessionId
-      : input.sessionId;
-
   const sessionId =
-    isValidId(requestedSessionId)
-      ? requestedSessionId
+    isValidId(input.sessionId)
+      ? input.sessionId
       : null;
 
-  const requestId =
-    isValidId(input.requestId)
-      ? input.requestId
-      : randomUUID();
+  if (!isValidId(input.requestId)) {
+    return;
+  }
+
+  const requestId = input.requestId;
 
   if (activeRequests.has(requestId)) {
     return;
@@ -993,14 +986,10 @@ function handleAssistantQuestion(payload) {
     return;
   }
 
-  // Explicit context attachment for new clients.
-  // Preserve the previous behaviour for legacy
-  // clients until the frontend is replaced.
+  // Attach terminal context only when explicitly requested.
 
   const includeContext =
-    input.includeContext === undefined
-      ? status.automaticAnalysis
-      : input.includeContext === true;
+    input.includeContext === true;
 
   const context =
     includeContext &&
@@ -1188,27 +1177,6 @@ function registerTerminalEvents() {
 // Terminal IPC
 
 function registerTerminalIPC() {
-  registerListener(
-    CHANNELS.TERMINAL_READY,
-
-    () => {
-      if (
-        terminalManager.listSessions().length
-      ) {
-        return;
-      }
-
-      try {
-        createTerminal();
-
-      } catch (error) {
-        reportTerminalError(
-          null,
-          error
-        );
-      }
-    }
-  );
 
   registerHandler(
     CHANNELS.TERMINAL_CREATE,
@@ -1262,30 +1230,20 @@ function registerTerminalIPC() {
     CHANNELS.TERMINAL_INPUT,
 
     payload => {
-      const input =
-        typeof payload === 'string'
-
-          ? {
-              sessionId:
-                terminalManager.activeSessionId,
-
-              data: payload
-            }
-
-          : payload;
-
       if (
-        !input ||
-        !isValidId(input.sessionId) ||
-        typeof input.data !== 'string' ||
-        !input.data.length
+        !payload ||
+        typeof payload !== 'object' ||
+        Array.isArray(payload) ||
+        !isValidId(payload.sessionId) ||
+        typeof payload.data !== 'string' ||
+        !payload.data.length
       ) {
         return;
       }
 
       terminalManager.write(
-        input.sessionId,
-        input.data
+        payload.sessionId,
+        payload.data
       );
     }
   );
@@ -1296,25 +1254,21 @@ function registerTerminalIPC() {
     payload => {
       if (
         !payload ||
-        typeof payload !== 'object'
-      ) {
-        return;
-      }
-
-      const sessionId =
-        payload.sessionId ??
-        terminalManager.activeSessionId;
-
-      if (
-        !isValidId(sessionId) ||
+        typeof payload !== 'object' ||
+        Array.isArray(payload) ||
+        !isValidId(payload.sessionId) ||
         !Number.isInteger(payload.cols) ||
-        !Number.isInteger(payload.rows)
+        !Number.isInteger(payload.rows) ||
+        payload.cols < 2 ||
+        payload.cols > 500 ||
+        payload.rows < 2 ||
+        payload.rows > 200
       ) {
         return;
       }
 
       terminalManager.resize(
-        sessionId,
+        payload.sessionId,
         payload.cols,
         payload.rows
       );

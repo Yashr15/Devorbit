@@ -3,7 +3,6 @@
 
 module.exports = Object.freeze({
   // Terminal session operations
-  TERMINAL_READY: 'terminal:ready',
   TERMINAL_CREATE: 'terminal:create',
   TERMINAL_LIST: 'terminal:list',
   TERMINAL_SELECT: 'terminal:select',
