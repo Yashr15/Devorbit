@@ -1,746 +1,922 @@
+
 (() => {
-  'use strict';
+    'use strict';
 
-  // ==========================================
-  // 1. CHAT STATE
-  // ==========================================
+    const $ = id => document.getElementById(id);
+    const MAX_QUESTION_LENGTH = 2000;
+    const REQUEST_WARNING_MS = 45000;
 
-  let configured = false;
-  let pending = false;
+    const requests = new Map();
+    const subscriptions = [];
+    const events = new AbortController();
 
-  // ==========================================
-  // 2. SHARED UI UTILITIES
-  // ==========================================
+    let bridge = null;
+    let ui = null;
+    let initialized = false;
+    let disposed = false;
+    let manualRequestId = null;
+    let composerObserver = null;
 
-  const {
-    explanationList,
-    clearEmptyState,
-    addText,
-    scrollToBottom,
-    createCopyButton,
-    renderAssistantContent
-  } = window.DevOrbitUI;
+    let providerState = {
+        configured: false,
+        synchronized: false,
+        busy: false,
+        provider: null,
+        revision: null
+    };
 
-  // ==========================================
-  // 3. COMPOSER AVAILABILITY
-  // ==========================================
+    // DOM utilities
 
-  function updateAvailability() {
-    const form = document.getElementById('ask-form');
-    const input = document.getElementById('ask-input');
-    const button = document.getElementById('ask-send-button');
-
-    const configureButton =
-      document.getElementById('welcome-configure-ai');
-
-    const hasMessage =
-      Boolean(input.value.trim());
-
-    input.disabled = !configured || pending;
-
-    button.disabled =
-      !configured ||
-      pending ||
-      !hasMessage ||
-      input.value.length > 2000;
-
-    input.placeholder = pending
-      ? 'Waiting for AI response...'
-      : configured
-        ? 'Ask anything about your project...'
-        : 'Configure an AI provider...';
-
-    form.classList.toggle(
-      'is-loading',
-      pending
-    );
-
-    form.setAttribute(
-      'aria-busy',
-      String(pending)
-    );
-
-    button.setAttribute(
-      'aria-label',
-      pending
-        ? 'Waiting for response'
-        : 'Send message'
-    );
-
-    button.title = pending
-      ? 'Waiting for response'
-      : 'Send message';
-
-    if (configureButton) {
-      configureButton.hidden = configured;
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = String(text);
+        return node;
     }
-  }
 
-  // ==========================================
-  // 4. AUTOMATIC COMPOSER RESIZING
-  // ==========================================
-
-  function resizeComposer() {
-    const input = document.getElementById('ask-input');
-
-    if (!input || !input.clientWidth) return;
-
-    input.style.height = 'auto';
-
-    const maxHeight = parseFloat(
-      getComputedStyle(input).maxHeight
-    ) || 160;
-
-    const height = Math.min(
-      input.scrollHeight,
-      maxHeight
-    );
-
-    input.style.height = `${height}px`;
-
-    input.style.overflowY =
-      input.scrollHeight > maxHeight
-        ? 'auto'
-        : 'hidden';
-  }
-
-  // ==========================================
-  // 5. AI CONFIGURATION STATE
-  // ==========================================
-
-  function setConfigured(value) {
-    configured = Boolean(value);
-
-    updateAvailability();
-  }
-
-  // ==========================================
-  // 6. INITIALIZATION
-  // ==========================================
-
-  function init() {
-
-    const askForm =
-      document.getElementById('ask-form');
-
-    const askInput =
-      document.getElementById('ask-input');
-
-    const askButton =
-      document.getElementById('ask-send-button');
-
-    const configureButton =
-      document.getElementById('welcome-configure-ai');
-
-    // ==========================================
-    // 7. AUTOMATIC ERROR EXPLANATIONS
-    // ==========================================
-
-    window.devopsBridge.onErrorExplanation((exp) => {
-
-      clearEmptyState();
-
-      const card = document.createElement('article');
-
-      card.className = 'error-card';
-
-      // Identify the terminal that generated the error.
-
-      if (exp.sessionId) {
-
-        card.dataset.sessionId = exp.sessionId;
-
-        addText(
-          card,
-          'div',
-          'ai-session-label',
-          `>_ ${exp.sessionName || 'Terminal'} · Automatic analysis`
-        );
-
-      }
-
-      addText(
-        card,
-        'div',
-        'cmd-badge',
-        `${exp.command || 'Command'} (Exit ${exp.exitCode ?? '?'})`
-      );
-
-      addText(
-        card,
-        'div',
-        'section-label',
-        'What Failed'
-      );
-
-      addText(
-        card,
-        'div',
-        'section-body',
-        exp.summary || 'The command failed.'
-      );
-
-      addText(
-        card,
-        'div',
-        'section-label',
-        'Probable Cause'
-      );
-
-      addText(
-        card,
-        'div',
-        'section-body',
-        exp.likelyCause ||
-        exp.rootCause ||
-        'No cause available.'
-      );
-
-      // Evidence returned by the AI provider.
-
-      if (
-        Array.isArray(exp.evidence) &&
-        exp.evidence.length > 0
-      ) {
-
-        addText(
-          card,
-          'div',
-          'section-label',
-          'Evidence'
-        );
-
-        const evidenceList =
-          document.createElement('ul');
-
-        evidenceList.className = 'checks';
-
-        exp.evidence.forEach((item) => {
-
-          addText(
-            evidenceList,
-            'li',
-            '',
-            item
-          );
-
+    function listen(target, event, callback) {
+        target?.addEventListener(event, callback, {
+            signal: events.signal
         });
+    }
 
-        card.appendChild(evidenceList);
-      }
+    function action(label, callback) {
+        const button = element('button', 'chat-action-button', label);
+        button.type = 'button';
+        button.addEventListener('click', callback);
+        return button;
+    }
 
-      // Suggested diagnostic checks.
+    function appendMessage(node) {
+        ui.clearEmptyState();
+        ui.explanationList.append(node);
+        ui.scrollToBottom();
+    }
 
-      addText(
-        card,
-        'div',
-        'section-label',
-        'Suggested Checks'
-      );
+    // Composer state
 
-      const checks = document.createElement('ul');
-
-      checks.className = 'checks';
-
-      const steps =
-        exp.nextSteps ||
-        exp.recommendedChecks ||
-        [];
-
-      if (Array.isArray(steps)) {
-
-        steps.forEach((step) => {
-
-          addText(
-            checks,
-            'li',
-            '',
-            step
-          );
-
-        });
-      }
-
-      card.appendChild(checks);
-
-      // Confidence indicator.
-
-      if (exp.confidence) {
-
-        addText(
-          card,
-          'span',
-          'confidence',
-          `Confidence: ${exp.confidence}`
+    function canSend() {
+        return (
+            initialized &&
+            !disposed &&
+            providerState.configured &&
+            providerState.synchronized &&
+            !providerState.busy &&
+            !manualRequestId
         );
+    }
 
-      }
+    function updateAvailability() {
+        if (!initialized || disposed) return;
 
-      explanationList.appendChild(card);
+        const form = $('ask-form');
+        const input = $('ask-input');
+        const button = $('ask-send-button');
+        const configureButton = $('welcome-configure-ai');
 
-      scrollToBottom();
+        const pending = Boolean(manualRequestId);
+        const question = input.value.trim();
 
-    });
+        input.disabled = !canSend();
 
-    // ==========================================
-    // 8. CHAT MESSAGE RENDERING
-    // ==========================================
+        button.disabled =
+            !canSend() ||
+            !question ||
+            Array.from(question).length > MAX_QUESTION_LENGTH;
 
-    function addChatMessage(
-      role,
-      message,
-      meta = null,
-      session = null
-    ) {
+        if (pending) {
+            input.placeholder = 'Waiting for AI response...';
+        } else if (providerState.busy) {
+            input.placeholder = 'Updating AI configuration...';
+        } else if (!providerState.synchronized) {
+            input.placeholder = 'AI configuration unavailable...';
+        } else if (!providerState.configured) {
+            input.placeholder = 'Configure an AI provider...';
+        } else {
+            input.placeholder = 'Ask anything about your project...';
+        }
 
-      clearEmptyState();
+        form.classList.toggle('is-loading', pending);
+        form.setAttribute('aria-busy', String(pending));
 
-      const wrapper =
-        document.createElement('div');
+        button.title = pending ? 'Request in progress' : 'Send message';
+        button.setAttribute('aria-label', button.title);
 
-      wrapper.className =
-        `chat-message ${role}`;
+        if (configureButton) {
+            configureButton.hidden = providerState.configured;
+        }
 
-      addText(
-        wrapper,
-        'div',
-        'chat-role',
-        role === 'user'
-          ? 'You'
-          : 'DevOrbit AI'
-      );
+        const contextToggle = $('chat-include-context');
 
-      // Display the terminal associated with this request.
+        if (contextToggle) {
+            contextToggle.disabled = !canSend();
+        }
+    }
 
-      if (role === 'assistant' && session?.id) {
+    function setProviderState(state) {
+        if (!state || typeof state !== 'object') return;
 
-        wrapper.dataset.sessionId = session.id;
+        providerState = {
+            configured: Boolean(state.configured),
+            synchronized: Boolean(state.synchronized),
+            busy: Boolean(state.busy),
+            provider: state.provider || null,
+            revision: state.revision ?? null
+        };
 
-        addText(
-          wrapper,
-          'div',
-          'ai-session-label',
-          `>_ ${session.name || 'Terminal'} · Chat request`
+        updateAvailability();
+    }
+
+    function setConfigured(value) {
+        // Temporary compatibility with the settings controller.
+        providerState.configured = Boolean(value);
+        updateAvailability();
+    }
+
+    function resizeComposer() {
+        const input = $('ask-input');
+
+        if (!input || !input.clientWidth) return;
+
+        input.style.height = 'auto';
+
+        const maxHeight =
+            parseFloat(getComputedStyle(input).maxHeight) || 160;
+
+        input.style.height =
+            `${Math.min(input.scrollHeight, maxHeight)}px`;
+
+        input.style.overflowY =
+            input.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    }
+
+    // Request metadata
+
+    function getProviderLabel(payload) {
+        const provider = payload?.provider || payload?.meta?.provider;
+        const model = payload?.model || payload?.meta?.model;
+
+        const names = {
+            gemini: 'Google Gemini',
+            openai: 'OpenAI',
+            anthropic: 'Anthropic',
+            ollama: 'Ollama',
+            custom: 'Custom provider'
+        };
+
+        return [
+            names[provider] || provider,
+            model
+        ].filter(Boolean).join(' · ');
+    }
+
+    function getSessionLabel(payload) {
+        if (!payload.sessionId) return '';
+
+        return payload.sessionName || 'Terminal';
+    }
+
+    function getActiveSession() {
+        return window.DevOrbitTerminal?.getActiveSession?.() || null;
+    }
+
+    function mergeMetadata(request, payload) {
+        for (const key of [
+            'sessionId',
+            'sessionName',
+            'provider',
+            'model',
+            'configurationId',
+            'configurationRevision',
+            'startedAt',
+            'completedAt',
+            'command',
+            'exitCode'
+        ]) {
+            if (payload[key] !== undefined) {
+                request.metadata[key] = payload[key];
+            }
+        }
+
+        if (payload.meta) {
+            request.metadata.meta = payload.meta;
+        }
+    }
+
+    // Message rendering
+
+    function addUserMessage(question, session, includeContext) {
+        const wrapper = element('div', 'chat-message user');
+
+        wrapper.append(element('div', 'chat-role', 'You'));
+
+        if (includeContext && session?.id) {
+            wrapper.append(element(
+                'div',
+                'ai-session-label',
+                `${session.name} · Terminal context requested`
+            ));
+        }
+
+        wrapper.append(element('div', 'chat-bubble', question));
+
+        appendMessage(wrapper);
+    }
+
+    function addSection(parent, title, content) {
+        if (!content) return;
+
+        parent.append(
+            element('div', 'section-label', title),
+            element('div', 'section-body', content)
         );
+    }
 
-      }
+    function addList(parent, title, items) {
+        if (!Array.isArray(items) || !items.length) return;
 
-      const bubble =
-        document.createElement('div');
+        parent.append(element('div', 'section-label', title));
 
-      bubble.className = 'chat-bubble';
+        const list = element('ul', 'checks');
 
-      // Safely render assistant responses.
+        for (const item of items) {
+            if (typeof item === 'string') {
+                list.append(element('li', '', item));
+            }
+        }
 
-      if (role === 'assistant') {
+        parent.append(list);
+    }
 
-        const content =
-          document.createElement('div');
+    function createFooter(meta, copyText) {
+        const footer = element('div', 'response-footer');
+        const actions = element('div', 'response-actions');
 
-        content.className = 'chat-content';
+        if (copyText) {
+            actions.append(ui.createCopyButton(copyText, 'Copy response'));
+        }
 
-        renderAssistantContent(
-          content,
-          message
-        );
-
-        bubble.appendChild(content);
-
-      } else {
-
-        bubble.textContent =
-          String(message || '');
-
-      }
-
-      wrapper.appendChild(bubble);
-
-      // Assistant response footer.
-
-      if (role === 'assistant') {
-
-        const footer =
-          document.createElement('div');
-
-        footer.className = 'response-footer';
-
-        const actions =
-          document.createElement('div');
-
-        actions.className = 'response-actions';
-
-        actions.appendChild(
-          createCopyButton(
-            String(message || ''),
-            'Copy response'
-          )
-        );
-
-        footer.appendChild(actions);
-
-        // Actual token usage returned by provider.
+        footer.append(actions);
 
         const usage = meta?.usage;
-
-        const hasUsage =
-          usage &&
-          [
-            usage.inputTokens,
-            usage.outputTokens,
-            usage.totalTokens
-          ].some(Number.isFinite);
-
-        if (hasUsage) {
-
-          const usageCard =
-            document.createElement('div');
-
-          usageCard.className = 'usage-card';
-
-          const fields = [
+        const fields = [
             ['inputTokens', 'Input'],
             ['outputTokens', 'Output'],
             ['totalTokens', 'Total']
-          ];
+        ];
 
-          fields.forEach(([key, label]) => {
+        if (usage && fields.some(([key]) => Number.isFinite(usage[key]))) {
+            const usageCard = element('div', 'usage-card');
 
-            const item =
-              document.createElement('div');
+            for (const [key, label] of fields) {
+                const item = element('div', 'usage-item');
+                const value = usage[key];
 
-            item.className = 'usage-item';
+                item.append(
+                    element(
+                        'span',
+                        'usage-value',
+                        Number.isFinite(value) ? value.toLocaleString() : '—'
+                    ),
+                    element('span', 'usage-label', label)
+                );
 
-            const value = usage[key];
+                usageCard.append(item);
+            }
 
-            addText(
-              item,
-              'span',
-              'usage-value',
-              Number.isFinite(value)
-                ? value.toLocaleString()
-                : '—'
-            );
-
-            addText(
-              item,
-              'span',
-              'usage-label',
-              label
-            );
-
-            usageCard.appendChild(item);
-
-          });
-
-          footer.appendChild(usageCard);
-
+            footer.append(usageCard);
         } else {
+            footer.append(element(
+                'div',
+                'usage-unavailable',
+                'Token usage unavailable from provider'
+            ));
+        }
 
-          addText(
-            footer,
+        if (Number.isFinite(meta?.latencyMs)) {
+            footer.append(element(
+                'div',
+                'response-latency',
+                `${(meta.latencyMs / 1000).toFixed(1)} s`
+            ));
+        }
+
+        return footer;
+    }
+
+    // Independent request cards
+
+    function createRequest(payload) {
+        if (!payload?.requestId) return null;
+
+        const existing = requests.get(payload.requestId);
+
+        if (existing) return existing;
+
+        const automatic = payload.type === 'explanation';
+
+        const card = element(
+            automatic ? 'article' : 'div',
+            automatic ? 'error-card' : 'chat-message assistant'
+        );
+
+        card.dataset.requestId = payload.requestId;
+        card.dataset.state = 'pending';
+
+        const header = element('div', 'ai-request-header');
+        const body = element('div', 'ai-request-body');
+        const controls = element('div', 'ai-request-actions');
+
+        const request = {
+            id: payload.requestId,
+            type: automatic ? 'explanation' : 'chat',
+            metadata: { ...payload },
+            state: 'pending',
+            card,
+            header,
+            body,
+            controls,
+            timer: null,
+            cancelling: false
+        };
+
+        card.append(header, body, controls);
+
+        requests.set(request.id, request);
+
+        renderHeader(request);
+        renderPending(request);
+        appendMessage(card);
+
+        request.timer = setTimeout(() => {
+            if (request.state !== 'pending' || disposed) return;
+
+            renderPending(request, true);
+        }, REQUEST_WARNING_MS);
+
+        return request;
+    }
+
+    function renderHeader(request) {
+        const metadata = request.metadata;
+        const automatic = request.type === 'explanation';
+
+        request.header.replaceChildren();
+
+        request.header.append(element(
             'div',
-            'usage-unavailable',
-            'Token usage unavailable from provider'
-          );
+            automatic ? 'ai-session-label' : 'chat-role',
+            automatic ? 'Automatic analysis' : 'DevOrbit AI'
+        ));
 
+        const session = getSessionLabel(metadata);
+
+        if (session) {
+            request.card.dataset.sessionId = metadata.sessionId;
+
+            request.header.append(element(
+                'div',
+                'ai-session-label',
+                session
+            ));
         }
 
-        wrapper.appendChild(footer);
+        const provider = getProviderLabel(metadata);
 
-      }
+        if (provider) {
+            request.header.append(element(
+                'div',
+                'ai-provider-label',
+                provider
+            ));
+        }
 
-      explanationList.appendChild(wrapper);
-
-      scrollToBottom();
-
+        if (automatic) {
+            request.header.append(element(
+                'div',
+                'cmd-badge',
+                `${metadata.command || 'Command'} · Exit ${metadata.exitCode ?? '?'}`
+            ));
+        }
     }
 
-    // ==========================================
-    // 9. LOADING INDICATOR
-    // ==========================================
+    function renderPending(request, delayed = false) {
+        request.body.replaceChildren();
+        request.controls.replaceChildren();
 
-    let loadingElement = null;
+        const status = element(
+            'div',
+            'chat-status',
+            request.cancelling
+                ? 'Cancelling request...'
+                : delayed
+                    ? 'The request is taking longer than expected.'
+                    : request.type === 'explanation'
+                        ? 'Command failed. Analyzing error...'
+                        : 'Waiting for AI response...'
+        );
 
-    function showLoading() {
+        status.setAttribute('role', 'status');
 
-      if (loadingElement) return;
+        request.body.append(status);
 
-      loadingElement = addText(
-        explanationList,
-        'div',
-        'chat-status',
-        'DevOrbit AI is thinking...'
-      );
+        const cancelButton = action(
+            request.type === 'explanation'
+                ? 'Cancel analysis'
+                : 'Stop response',
+            () => cancelRequest(request.id)
+        );
 
-      loadingElement.setAttribute(
-        'role',
-        'status'
-      );
+        cancelButton.disabled = request.cancelling;
 
-      scrollToBottom();
-
+        request.controls.append(cancelButton);
     }
 
-    function hideLoading() {
+    function finishRequest(request, state) {
+        if (!request || request.state !== 'pending') return false;
 
-      if (loadingElement) {
+        clearTimeout(request.timer);
 
-        loadingElement.remove();
+        request.timer = null;
+        request.state = state;
+        request.cancelling = false;
 
-        loadingElement = null;
+        request.card.dataset.state = state;
+        request.body.replaceChildren();
+        request.controls.replaceChildren();
 
-      }
+        if (manualRequestId === request.id) {
+            manualRequestId = null;
+        }
 
+        updateAvailability();
+        resizeComposer();
+
+        return true;
     }
 
-    // ==========================================
-    // 10. WELCOME SCREEN ACTION
-    // ==========================================
+    // Successful automatic analysis
 
-    configureButton?.addEventListener(
-      'click',
-      () => {
+    function handleExplanation(payload) {
+        if (disposed || !payload?.requestId) return;
 
-        document
-          .getElementById('open-ai-settings')
-          .click();
+        const request = requests.get(payload.requestId) ||
+            createRequest({ ...payload, type: 'explanation' });
 
-      }
-    );
+        if (!finishRequest(request, 'completed')) return;
 
-    // ==========================================
-    // 11. MULTILINE INPUT
-    // ==========================================
+        mergeMetadata(request, payload);
+        renderHeader(request);
 
-    askInput.addEventListener(
-      'input',
-      () => {
+        addSection(request.body, 'What failed', payload.summary);
 
-        resizeComposer();
-
-        updateAvailability();
-
-      }
-    );
-
-    // ==========================================
-    // 12. KEYBOARD SHORTCUTS
-    // ==========================================
-
-    askInput.addEventListener(
-      'keydown',
-      event => {
-
-        // Shift + Enter inserts a new line.
-        // Enter submits the message.
-        // Respect international input methods.
-
-        if (
-          event.key !== 'Enter' ||
-          event.shiftKey ||
-          event.isComposing ||
-          event.keyCode === 229
-        ) {
-          return;
-        }
-
-        event.preventDefault();
-
-        if (!askButton.disabled) {
-
-          askForm.requestSubmit();
-
-        }
-
-      }
-    );
-
-    // ==========================================
-    // 13. RESPONSIVE COMPOSER
-    // ==========================================
-
-    let previousWidth = -1;
-
-    const composerObserver =
-      new ResizeObserver(() => {
-
-        const width = askInput.clientWidth;
-
-        if (
-          width > 0 &&
-          width !== previousWidth
-        ) {
-
-          previousWidth = width;
-
-          resizeComposer();
-
-        }
-
-      });
-
-    composerObserver.observe(askInput);
-
-    window.addEventListener(
-      'resize',
-      resizeComposer
-    );
-
-    window.addEventListener(
-      'pagehide',
-      () => {
-
-        composerObserver.disconnect();
-
-        window.removeEventListener(
-          'resize',
-          resizeComposer
+        addSection(
+            request.body,
+            'Probable cause',
+            payload.likelyCause || payload.rootCause
         );
 
-      },
-      { once: true }
-    );
+        addList(request.body, 'Verified evidence', payload.evidence);
 
-    // ==========================================
-    // 14. RECEIVE AI RESPONSES
-    // ==========================================
-
-    window.devopsBridge.onAssistantReply(
-      (reply) => {
-
-        hideLoading();
-
-        pending = false;
-
-        updateAvailability();
-
-        const meta = reply?.meta || {};
-
-        addChatMessage(
-          'assistant',
-          reply?.answer ||
-          'The assistant returned an empty response.',
-          meta,
-          {
-            id: reply?.sessionId || null,
-            name: reply?.sessionName || null
-          }
+        addList(
+            request.body,
+            'Suggested checks',
+            payload.nextSteps || payload.recommendedChecks
         );
 
-        resizeComposer();
-
-        // Do not steal focus from the terminal,
-        // settings or other workspace controls.
-
-        if (
-          !askInput.disabled &&
-          askInput.getClientRects().length &&
-          !document.querySelector('dialog[open]') &&
-          document.activeElement === document.body
-        ) {
-
-          askInput.focus();
-
+        if (payload.confidence) {
+            request.body.append(element(
+                'span',
+                'confidence',
+                `Confidence: ${payload.confidence}`
+            ));
         }
 
-      }
-    );
-
-    // ==========================================
-    // 15. SEND QUESTIONS
-    // ==========================================
-
-    askForm.addEventListener(
-      'submit',
-      event => {
-
-        event.preventDefault();
-
-        // Prevent duplicate requests and requests
-        // without a configured AI provider.
-
-        if (!configured || pending) {
-          return;
+        if (payload.evidenceDropped) {
+            request.body.append(element(
+                'div',
+                'ai-validation-note',
+                'Unsupported evidence was removed from the AI response.'
+            ));
         }
 
-        const question =
-          askInput.value.trim();
+        const copyText = [
+            payload.summary,
+            payload.likelyCause || payload.rootCause,
+            ...(payload.evidence || []),
+            ...(payload.nextSteps || payload.recommendedChecks || [])
+        ].filter(Boolean).join('\n\n');
 
-        if (
-          !question ||
-          askInput.value.length > 2000
-        ) {
-          return;
+        request.body.append(createFooter(payload.meta, copyText));
+
+        ui.scrollToBottom();
+    }
+
+    // Successful manual response
+
+    function handleReply(payload) {
+        if (disposed || !payload?.requestId) return;
+
+        const request = requests.get(payload.requestId) ||
+            createRequest({ ...payload, type: 'chat' });
+
+        if (!finishRequest(request, 'completed')) return;
+
+        mergeMetadata(request, payload);
+        renderHeader(request);
+
+        const bubble = element('div', 'chat-bubble');
+        const content = element('div', 'chat-content');
+
+        if (typeof payload.answer === 'string' && payload.answer.trim()) {
+            ui.renderAssistantContent(content, payload.answer);
+        } else {
+            content.textContent = 'The provider returned an empty response.';
         }
 
-        addChatMessage(
-          'user',
-          question
+        bubble.append(content);
+        request.body.append(bubble);
+
+        if (payload.incomplete) {
+            request.body.append(element(
+                'div',
+                'ai-validation-note',
+                'The provider returned an incomplete answer.'
+            ));
+        }
+
+        request.body.append(createFooter(payload.meta, payload.answer));
+
+        ui.scrollToBottom();
+    }
+
+    // Backend request lifecycle
+
+    function handleStarted(payload) {
+        if (disposed || !payload?.requestId) return;
+
+        const request = createRequest(payload);
+
+        if (!request || request.state !== 'pending') return;
+
+        mergeMetadata(request, payload);
+        renderHeader(request);
+        renderPending(request);
+    }
+
+    function handleFailed(payload) {
+        if (disposed || !payload?.requestId) return;
+
+        const request = requests.get(payload.requestId) ||
+            createRequest(payload);
+
+        if (!finishRequest(request, 'failed')) return;
+
+        mergeMetadata(request, payload);
+        renderHeader(request);
+
+        const error = typeof payload.error === 'object'
+            ? payload.error
+            : { message: payload.error };
+
+        const title = request.type === 'explanation'
+            ? 'Automatic analysis failed'
+            : 'AI request failed';
+
+        request.body.append(
+            element('div', 'ai-request-error-title', title),
+            element(
+                'div',
+                'ai-request-error',
+                error?.message || 'The AI provider could not complete the request.'
+            )
         );
 
-        askInput.value = '';
+        if (error?.code) {
+            request.body.append(element(
+                'div',
+                'ai-request-error-code',
+                error.code
+            ));
+        }
 
-        pending = true;
+        if (request.type === 'explanation') {
+            request.body.append(element(
+                'div',
+                'ai-validation-note',
+                'The terminal error was detected, but AI analysis did not complete.'
+            ));
+        }
 
-        resizeComposer();
+        if (error?.retryable) {
+            request.body.append(element(
+                'div',
+                'ai-validation-note',
+                'This failure may be temporary. You can try again.'
+            ));
+        }
 
-        updateAvailability();
+        // Restore a manual question without silently
+        // submitting it to a potentially different provider.
+        if (request.type === 'chat' && request.question) {
+            request.controls.append(action('Edit and retry', () => {
+                restoreQuestion(request);
+            }));
+        }
 
-        showLoading();
+        ui.scrollToBottom();
+    }
+
+    function handleCancelled(payload) {
+        if (disposed || !payload?.requestId) return;
+
+        const request = requests.get(payload.requestId) ||
+            createRequest(payload);
+
+        if (!finishRequest(request, 'cancelled')) return;
+
+        mergeMetadata(request, payload);
+        renderHeader(request);
+
+        request.body.append(element(
+            'div',
+            'chat-status',
+            request.type === 'explanation'
+                ? 'Automatic analysis cancelled.'
+                : 'AI request cancelled.'
+        ));
+
+        if (payload.reason) {
+            request.body.append(element(
+                'div',
+                'ai-validation-note',
+                payload.reason
+            ));
+        }
+
+        if (request.type === 'chat' && request.question) {
+            request.controls.append(action('Restore question', () => {
+                restoreQuestion(request);
+            }));
+        }
+
+        ui.scrollToBottom();
+    }
+
+    async function cancelRequest(id) {
+        const request = requests.get(id);
+
+        if (
+            !request ||
+            request.state !== 'pending' ||
+            request.cancelling ||
+            disposed
+        ) return;
+
+        request.cancelling = true;
+        renderPending(request);
 
         try {
+            const response = await bridge.cancel(id);
 
-          // Send a real request through Electron IPC.
+            if (!response?.success) {
+                throw new Error(response?.error || 'Unable to cancel request.');
+            }
 
-          window.devopsBridge.askAssistant(
-            question
-          );
+            if (request.state !== 'pending' || disposed) return;
+
+            if (!response.data?.cancelled) {
+                request.cancelling = false;
+                renderPending(request, true);
+
+                request.body.append(element(
+                    'div',
+                    'ai-validation-note',
+                    'Cancellation was not confirmed. Waiting for the final request status.'
+                ));
+            }
+
+            // A confirmed cancellation is finalized only
+            // by the backend cancellation event.
 
         } catch (error) {
+            if (request.state !== 'pending' || disposed) return;
 
-          hideLoading();
+            request.cancelling = false;
+            renderPending(request);
 
-          pending = false;
+            request.body.append(element(
+                'div',
+                'ai-request-error',
+                error.message
+            ));
+        }
+    }
 
-          // Restore the message if sending fails.
+    // Manual question submission
 
-          askInput.value = question;
+    function restoreQuestion(request) {
+        if (!canSend()) return;
 
-          resizeComposer();
+        const input = $('ask-input');
 
-          updateAvailability();
+        if (
+            input.value.trim() &&
+            !window.confirm('Replace the current draft with this question?')
+        ) return;
 
-          addChatMessage(
-            'assistant',
-            'Unable to send the message. Please try again.'
-          );
+        input.value = request.question || '';
 
-          console.error(
-            '[DevOrbit] Assistant request could not be sent.'
-          );
+        const contextToggle = $('chat-include-context');
 
+        if (contextToggle) {
+            contextToggle.checked = Boolean(request.includeContext);
         }
 
-      }
-    );
+        resizeComposer();
+        updateAvailability();
+        input.focus();
+    }
 
-    // ==========================================
-    // 16. INITIAL COMPOSER STATE
-    // ==========================================
+    function submitQuestion(event) {
+        event.preventDefault();
 
-    updateAvailability();
+        if (!canSend()) return;
 
-    resizeComposer();
+        const input = $('ask-input');
+        const question = input.value.trim();
 
-  }
+        if (
+            !question ||
+            Array.from(question).length > MAX_QUESTION_LENGTH
+        ) return;
 
-  // ==========================================
-  // 17. EXPORT CHAT CONTROLLER
-  // ==========================================
+        const session = getActiveSession();
 
-  window.DevOrbitChat = {
-    init,
-    setConfigured
-  };
+        // Terminal context is included only when requested.
+        const includeContext = Boolean(
+            session?.id && $('chat-include-context')?.checked
+        );
 
+        const requestId = crypto.randomUUID();
+
+        addUserMessage(question, session, includeContext);
+
+        manualRequestId = requestId;
+
+        const request = createRequest({
+            requestId,
+            type: 'chat',
+            sessionId: session?.id || null,
+            sessionName: session?.name || null
+        });
+
+        request.question = question;
+        request.includeContext = includeContext;
+
+        input.value = '';
+
+        resizeComposer();
+        updateAvailability();
+
+        try {
+            bridge.ask(question, {
+                requestId,
+                sessionId: session?.id || null,
+                includeContext
+            });
+
+        } catch (error) {
+            handleFailed({
+                requestId,
+                type: 'chat',
+                error: {
+                    message: error.message || 'Unable to send the request.',
+                    code: 'REQUEST_SEND_FAILED'
+                }
+            });
+        }
+    }
+
+    // Initialization
+
+    function init() {
+        if (initialized || disposed) return;
+
+        bridge = window.devorbitAssistant;
+        ui = window.DevOrbitUI;
+
+        const form = $('ask-form');
+        const input = $('ask-input');
+        const button = $('ask-send-button');
+
+        const requiredMethods = [
+            'ask',
+            'cancel',
+            'onRequestStarted',
+            'onRequestFailed',
+            'onRequestCancelled',
+            'onExplanation',
+            'onReply'
+        ];
+
+        if (
+            !bridge ||
+            !ui?.explanationList ||
+            !form ||
+            !input ||
+            !button ||
+            requiredMethods.some(name => typeof bridge[name] !== 'function')
+        ) {
+            console.error('[DevOrbit] Chat controller dependencies unavailable.');
+            return;
+        }
+
+        initialized = true;
+
+        subscriptions.push(
+            bridge.onRequestStarted(handleStarted),
+            bridge.onRequestFailed(handleFailed),
+            bridge.onRequestCancelled(handleCancelled),
+            bridge.onExplanation(handleExplanation),
+            bridge.onReply(handleReply)
+        );
+
+        listen($('welcome-configure-ai'), 'click', () => {
+            window.DevOrbitAISettings?.open();
+        });
+
+        listen(form, 'submit', submitQuestion);
+
+        listen(input, 'input', () => {
+            resizeComposer();
+            updateAvailability();
+        });
+
+        listen(input, 'keydown', event => {
+            if (
+                event.key !== 'Enter' ||
+                event.shiftKey ||
+                event.isComposing ||
+                event.keyCode === 229
+            ) return;
+
+            event.preventDefault();
+
+            if (!button.disabled) {
+                form.requestSubmit();
+            }
+        });
+
+        let previousWidth = -1;
+
+        composerObserver = new ResizeObserver(() => {
+            const width = input.clientWidth;
+
+            if (width > 0 && width !== previousWidth) {
+                previousWidth = width;
+                resizeComposer();
+            }
+        });
+
+        composerObserver.observe(input);
+
+        listen(window, 'resize', resizeComposer);
+
+        const currentState = window.DevOrbitAISettings?.getState?.();
+
+        if (currentState) {
+            setProviderState(currentState);
+        }
+
+        updateAvailability();
+        resizeComposer();
+    }
+
+    // Cleanup
+
+    window.addEventListener('pagehide', () => {
+        disposed = true;
+
+        events.abort();
+        composerObserver?.disconnect();
+
+        for (const unsubscribe of subscriptions) {
+            unsubscribe();
+        }
+
+        for (const request of requests.values()) {
+            clearTimeout(request.timer);
+        }
+
+        requests.clear();
+        manualRequestId = null;
+
+    }, { once: true });
+
+    window.DevOrbitChat = Object.freeze({
+        init,
+        setConfigured,
+        setProviderState
+    });
 })();
