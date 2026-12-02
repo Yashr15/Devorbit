@@ -1,625 +1,879 @@
+
 (() => {
-  'use strict';
+    'use strict';
 
-  const names = {
-    gemini: 'Google Gemini',
-    openai: 'OpenAI',
-    anthropic: 'Anthropic',
-    ollama: 'Ollama',
-    custom: 'Custom Provider'
-  };
+    const $ = id => document.getElementById(id);
 
-  const catalog = [
-    {
-      type: 'gemini',
-      description: 'Google cloud AI',
-      group: 'cloud',
-      icon: '<path d="M12 2C12 8 16 12 22 12C16 12 12 16 12 22C12 16 8 12 2 12C8 12 12 8 12 2Z"/>'
-    },
-    {
-      type: 'openai',
-      description: 'OpenAI cloud models',
-      group: 'cloud',
-      icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4L19 16H5Z"/>'
-    },
-    {
-      type: 'anthropic',
-      description: 'Claude cloud models',
-      group: 'cloud',
-      icon: '<path d="M12 2v20M2 12h20M5 5l14 14M5 19L19 5"/>'
-    },
-    {
-      type: 'ollama',
-      description: 'Local AI · Offline capable',
-      group: 'local',
-      icon: '<rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>'
-    },
-    {
-      type: 'custom',
-      description: 'OpenAI-compatible endpoint',
-      group: 'local',
-      icon: '<path d="M9 3v6M15 3v6M7 9h10v3a5 5 0 0 1-10 0V9ZM12 17v5"/>'
-    }
-  ];
+    const catalog = [
+        {
+            type: 'gemini',
+            name: 'Google Gemini',
+            description: 'Google cloud AI',
+            group: 'cloud',
+            symbol: '✦'
+        },
+        {
+            type: 'openai',
+            name: 'OpenAI',
+            description: 'OpenAI cloud models',
+            group: 'cloud',
+            symbol: 'AI'
+        },
+        {
+            type: 'anthropic',
+            name: 'Anthropic',
+            description: 'Claude cloud models',
+            group: 'cloud',
+            symbol: 'A'
+        },
+        {
+            type: 'ollama',
+            name: 'Ollama',
+            description: 'Local AI · Offline capable',
+            group: 'local',
+            symbol: 'O'
+        },
+        {
+            type: 'custom',
+            name: 'Custom Provider',
+            description: 'OpenAI-compatible endpoint',
+            group: 'local',
+            symbol: 'API'
+        }
+    ];
 
-  const $ = id => document.getElementById(id);
-
-  let providers = [];
-  let status = null;
-  let editingId = null;
-  let busy = false;
-
-  async function unwrap(request) {
-    const result = await request;
-
-    if (!result?.success) {
-      throw new Error(
-        result?.error || 'AI operation failed.'
-      );
-    }
-
-    return result.data;
-  }
-
-  function message(text) {
-    $('ai-settings-message').textContent = text;
-  }
-
-  function updateControls() {
-    const configured = Boolean(status?.configured);
-
-    $('ai-connection-status').textContent =
-      configured
-        ? 'Provider configured'
-        : 'Not configured';
-
-    const toggle = $('auto-analysis-toggle');
-
-    toggle.checked =
-      Boolean(status?.automaticAnalysis);
-
-    toggle.disabled = busy || !configured;
-
-    const select = $('ai-model-select');
-
-    select.replaceChildren();
-
-    const available = providers.filter(
-      provider => provider.enabled
+    const names = Object.fromEntries(
+        catalog.map(item => [item.type, item.name])
     );
 
-    if (!configured) {
-      select.add(
-        new Option('Select AI provider', '')
-      );
+    const events = new AbortController();
+
+    let bridge = null;
+    let providers = [];
+    let status = null;
+    let editingId = null;
+    let busy = false;
+    let initialized = false;
+    let disposed = false;
+    let synchronized = false;
+    let statusVersion = 0;
+    let refreshVersion = 0;
+    let modelOptionsSignature = null;
+    let unsubscribeStatus = null;
+
+    // Utilities
+
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+
+        return node;
     }
 
-    for (const provider of available) {
-      select.add(
-        new Option(
-          `${provider.name} · ${provider.model}`,
-          provider.id
-        )
-      );
+    function listen(target, event, callback) {
+        target?.addEventListener(event, callback, {
+            signal: events.signal
+        });
     }
 
-    select.value =
-      status?.activeProvider?.id || '';
+    async function unwrap(request) {
+        const result = await request;
 
-    select.disabled =
-      busy || available.length === 0;
+        if (!result?.success) {
+            const error = new Error(
+                result?.error || 'AI operation failed.'
+            );
 
-    const active = status?.activeProvider;
+            error.code = result?.code || 'AI_OPERATION_FAILED';
+            error.status = result?.status ?? null;
+            error.provider = result?.provider ?? null;
+            error.model = result?.model ?? null;
+            error.retryable = Boolean(result?.retryable);
 
-    $('model-label').textContent = active
-      ? `${active.provider_type} · ${active.model}`
-      : '';
+            throw error;
+        }
 
-    window.DevOrbitChat.setConfigured(configured);
-  }
-
-  function action(label, callback) {
-    const button = document.createElement('button');
-
-    button.type = 'button';
-    button.textContent = label;
-    button.disabled = busy;
-
-    button.addEventListener('click', callback);
-
-    return button;
-  }
-
-  function renderProviders() {
-  const cloudList = $('cloud-provider-list');
-  const localList = $('local-provider-list');
-
-  cloudList.replaceChildren();
-  localList.replaceChildren();
-
-  for (const item of catalog) {
-    const configurations = providers.filter(
-      provider => provider.provider_type === item.type
-    );
-
-    const card = document.createElement('article');
-    card.className = 'catalog-provider-card';
-
-    const header = document.createElement('div');
-    header.className = 'catalog-provider-header';
-
-    const icon = document.createElement('div');
-    icon.className = 'catalog-provider-icon';
-    icon.setAttribute('aria-hidden', 'true');
-
-    // Only static, locally defined SVG markup is used.
-    icon.innerHTML = `
-      <svg viewBox="0 0 24 24"
-           fill="none"
-           stroke="currentColor"
-           stroke-width="1.6"
-           stroke-linecap="round"
-           stroke-linejoin="round">
-        ${item.icon}
-      </svg>
-    `;
-
-    const info = document.createElement('div');
-    info.className = 'catalog-provider-info';
-
-    const title = document.createElement('strong');
-    title.textContent = names[item.type];
-
-    const description = document.createElement('div');
-    description.className =
-      'catalog-provider-description';
-
-    description.textContent = item.description;
-
-    const state = document.createElement('div');
-    state.className = 'catalog-provider-status';
-
-    if (configurations.length) {
-      state.textContent =
-        `${configurations.length} saved configuration(s)`;
-
-      state.classList.add('configured');
-    } else {
-      state.textContent = 'Not configured';
+        return result.data;
     }
 
-    info.append(title, description, state);
+    function message(text = '', error = false) {
+        const target = $('ai-settings-message');
 
-    const configure = action(
-      configurations.length
-        ? 'Add model'
-        : 'Configure',
-      () => openForm(null, item.type)
-    );
-
-    header.append(icon, info, configure);
-    card.appendChild(header);
-
-    if (configurations.length) {
-      const saved = document.createElement('div');
-
-      saved.className =
-        'catalog-provider-configurations';
-
-      for (const provider of configurations) {
-        saved.appendChild(
-          renderSavedProvider(provider)
-        );
-      }
-
-      card.appendChild(saved);
+        target.textContent = text;
+        target.dataset.error = String(error);
     }
 
-    const target = item.group === 'cloud'
-      ? cloudList
-      : localList;
+    function controlMessage(text = '', error = false) {
+        const target = $('ai-control-message');
 
-    target.appendChild(card);
-  }
-}
+        target.textContent = text;
+        target.dataset.error = String(error);
+    }
 
-function renderSavedProvider(provider) {
-  const card = document.createElement('article');
-  card.className = 'provider-card';
+    function describeError(error) {
+        let text = error?.message || 'AI operation failed.';
 
-  const selected =
-    status?.activeProvider?.id === provider.id;
+        if (error?.retryable) {
+            text += ' You can try again.';
+        }
 
-  const title = document.createElement('strong');
+        return text;
+    }
 
-  title.textContent =
-    provider.name + (selected ? ' — Selected' : '');
+    function action(label, callback, disabled = false) {
+        const button = element('button', '', label);
 
-  const details = document.createElement('div');
-  details.className = 'provider-details';
+        button.type = 'button';
+        button.disabled = busy || disabled;
 
-  details.textContent =
-    `${provider.model} · ` +
-    (provider.has_api_key
-      ? 'API key saved'
-      : 'No API key');
+        button.addEventListener('click', callback);
 
-  const actions = document.createElement('div');
-  actions.className = 'provider-actions';
+        return button;
+    }
 
-  const selectButton = action(
-    selected ? 'Selected' : 'Select',
-    () => {
-      run(async () => {
-        await unwrap(
-          window.devorbitAI.selectProvider(
-            provider.id
-          )
+    // Authoritative provider state
+
+    function acceptStatus(nextStatus) {
+        if (!nextStatus || typeof nextStatus !== 'object') {
+            return false;
+        }
+
+        if (
+            Number.isInteger(status?.revision) &&
+            Number.isInteger(nextStatus.revision) &&
+            nextStatus.revision < status.revision
+        ) {
+            return false;
+        }
+
+        status = nextStatus;
+
+        return true;
+    }
+
+    function getConnectionLabel() {
+        if (!synchronized) {
+            return {
+                text: busy ? 'Loading AI settings...' : 'AI status unavailable',
+                state: 'unavailable'
+            };
+        }
+
+        if (!status?.configured) {
+            return {
+                text: 'Not configured',
+                state: 'unconfigured'
+            };
+        }
+
+        switch (status.connectionStatus) {
+            case 'connected':
+                return {
+                    text: 'Last connection test passed',
+                    state: 'connected'
+                };
+
+            case 'failed':
+                return {
+                    text: 'Last connection test failed',
+                    state: 'failed'
+                };
+
+            default:
+                return {
+                    text: 'Configured · Not tested',
+                    state: 'untested'
+                };
+        }
+    }
+
+    function updateModelOptions() {
+        const select = $('ai-model-select');
+
+        const available = providers.filter(provider => provider.enabled);
+        const active = status?.activeProvider;
+
+        const signature = JSON.stringify(
+            available.map(provider => [
+                provider.id,
+                provider.name,
+                provider.model
+            ])
         );
 
-        message('Provider selected.');
-      });
+        if (signature !== modelOptionsSignature) {
+            modelOptionsSignature = signature;
+
+            select.replaceChildren(
+                new Option('Select AI provider', '')
+            );
+
+            for (const provider of available) {
+                select.add(new Option(
+                    `${provider.name} · ${provider.model}`,
+                    provider.id
+                ));
+            }
+        }
+
+        select.value = active?.id || '';
+
+        select.disabled =
+            busy ||
+            !synchronized ||
+            available.length === 0;
     }
-  );
 
-  selectButton.disabled =
-    busy || selected || !provider.enabled;
+    function updateControls() {
+        if (disposed) return;
 
-  actions.append(
-    action('Edit', () => {
-      openForm(provider);
-    }),
+        const configured =
+            synchronized && Boolean(status?.configured);
 
-    action('Test connection', () => {
-      run(async () => {
-        message('Testing real API connection...');
+        const active = status?.activeProvider;
+        const connection = getConnectionLabel();
 
-        const result = await unwrap(
-          window.devorbitAI.testConnection(
-            provider.id
-          )
+        const indicator = $('ai-connection-status');
+
+        indicator.textContent = connection.text;
+        indicator.dataset.state = connection.state;
+
+        const toggle = $('auto-analysis-toggle');
+
+        toggle.checked = Boolean(status?.automaticAnalysis);
+        toggle.disabled = busy || !configured;
+
+        updateModelOptions();
+
+        $('model-label').textContent = active
+            ? `${names[active.provider_type] || active.provider_type} · ${active.model}`
+            : '';
+
+        const chat = window.DevOrbitChat;
+
+        // Compatibility with the current chat controller.
+        chat?.setConfigured?.(configured && !busy);
+
+        // Richer state for the upcoming chat controller.
+        chat?.setProviderState?.({
+            configured,
+            busy,
+            synchronized,
+            provider: active || null,
+            connectionStatus: status?.connectionStatus || 'untested',
+            revision: status?.revision ?? null
+        });
+    }
+
+    // Provider catalog
+
+    function renderSavedProvider(provider) {
+        const card = element('article', 'provider-card');
+
+        const selected = status?.activeProvider?.id === provider.id;
+
+        const title = element(
+            'strong',
+            '',
+            provider.name + (selected ? ' — Selected' : '')
         );
 
-        message(
-          `Connection successful · ${result.latencyMs} ms`
-        );
-      });
-    }),
-
-    selectButton,
-
-    action('Remove', () => {
-      if (!window.confirm(
-        `Remove ${provider.name} and its saved API key?`
-      )) return;
-
-      run(async () => {
-        await unwrap(
-          window.devorbitAI.removeProvider(
-            provider.id
-          )
+        const details = element(
+            'div',
+            'provider-details',
+            `${provider.model} · ${
+                provider.has_api_key ? 'API key saved' : 'No API key'
+            }`
         );
 
-        closeForm();
-        message('Provider removed.');
-      });
-    })
-  );
+        card.dataset.selected = String(selected);
 
-  card.append(title, details, actions);
+        if (selected) {
+            const connection = getConnectionLabel();
 
-  return card;
-}
+            details.textContent += ` · ${connection.text}`;
+        }
 
-  async function refresh() {
-    const results = await Promise.all([
-      unwrap(window.devorbitAI.listProviders()),
-      unwrap(window.devorbitAI.getStatus())
-    ]);
+        const actions = element('div', 'provider-actions');
 
-    providers = results[0];
-    status = results[1];
+        actions.append(
+            action('Edit', () => openForm(provider)),
 
-    updateControls();
-    renderProviders();
-  }
+            action('Test connection', () => {
+                run(async () => {
+                    message(`Testing ${provider.name}...`);
 
-  function setBusy(value) {
-    busy = value;
+                    const result = await unwrap(
+                        bridge.testConnection(provider.id)
+                    );
 
-    const form = $('ai-provider-form');
+                    if (!result?.connected) {
+                        throw new Error('Connection test did not succeed.');
+                    }
 
-    for (const element of form.elements) {
-      element.disabled = value;
+                    message(
+                        `${provider.name} · Connection test passed · ${result.latencyMs} ms`
+                    );
+                });
+            }, !provider.enabled),
+
+            action(selected ? 'Selected' : 'Select', () => {
+                selectProvider(provider.id);
+            }, selected || !provider.enabled),
+
+            action('Remove', () => {
+                if (!window.confirm(
+                    `Remove ${provider.name} and its saved API key?`
+                )) return;
+
+                run(async () => {
+                    await unwrap(bridge.removeProvider(provider.id));
+
+                    if (editingId === provider.id) {
+                        closeForm();
+                    }
+
+                    message('Provider removed.');
+                });
+            })
+        );
+
+        card.append(title, details, actions);
+
+        return card;
     }
 
-    $('provider-type').disabled =
-      value || Boolean(editingId);
+    function renderProviders() {
+        if (disposed) return;
 
-    updateControls();
-    renderProviders();
-  }
+        const cloudList = $('cloud-provider-list');
+        const localList = $('local-provider-list');
 
-  async function run(callback) {
-    if (busy) return;
+        cloudList.replaceChildren();
+        localList.replaceChildren();
 
-    setBusy(true);
+        for (const item of catalog) {
+            const configurations = providers.filter(
+                provider => provider.provider_type === item.type
+            );
 
-    try {
-      await callback();
-    } catch (error) {
-      message(error.message);
+            const card = element('article', 'catalog-provider-card');
+            const header = element('div', 'catalog-provider-header');
 
-      $('ai-control-message').textContent =
-        error.message;
-    } finally {
-      try {
-        await refresh();
-      } catch (error) {
-        message(error.message);
-      }
+            const icon = element(
+                'div',
+                'catalog-provider-icon',
+                item.symbol
+            );
 
-      setBusy(false);
-    }
-  }
+            icon.setAttribute('aria-hidden', 'true');
 
-  function updateFormFields() {
-    const type = $('provider-type').value;
+            const info = element('div', 'catalog-provider-info');
 
-    const customUrl =
-      type === 'ollama' || type === 'custom';
+            const title = element('strong', '', item.name);
 
-    $('provider-url-field').hidden = !customUrl;
-    $('provider-url').required = customUrl;
+            const description = element(
+                'div',
+                'catalog-provider-description',
+                item.description
+            );
 
-    if (type === 'ollama' &&
-        !$('provider-url').value) {
-      $('provider-url').value =
-        'http://localhost:11434/v1';
-    }
+            const state = element(
+                'div',
+                'catalog-provider-status',
+                configurations.length
+                    ? `${configurations.length} saved configuration(s)`
+                    : 'Not configured'
+            );
 
-    const existing = providers.find(
-      provider => provider.id === editingId
-    );
+            state.classList.toggle(
+                'configured',
+                configurations.length > 0
+            );
 
-    $('provider-key').required =
-      !existing?.has_api_key &&
-      type !== 'ollama' &&
-      type !== 'custom';
+            info.append(title, description, state);
 
-    $('provider-key-hint').textContent =
-      existing?.has_api_key
-        ? 'Leave blank to keep the saved API key.'
-        : 'API keys are encrypted on this device.';
-  }
+            const configure = action(
+                configurations.length ? 'Add model' : 'Configure',
+                () => openForm(null, item.type)
+            );
 
-function openForm(provider = null, type = 'gemini') {
-  if (busy) return;
+            header.append(icon, info, configure);
+            card.append(header);
 
-  editingId = provider?.id || null;
+            if (configurations.length) {
+                const saved = element(
+                    'div',
+                    'catalog-provider-configurations'
+                );
 
-  const selectedType =
-    provider?.provider_type || type;
+                for (const provider of configurations) {
+                    saved.append(renderSavedProvider(provider));
+                }
 
-  $('ai-provider-form').reset();
+                card.append(saved);
+            }
 
-  $('provider-form-title').textContent =
-    provider
-      ? `Edit ${names[selectedType]}`
-      : `Configure ${names[selectedType]}`;
+            const target = item.group === 'cloud'
+                ? cloudList
+                : localList;
 
-  $('provider-type').value = selectedType;
-  $('provider-type').disabled = true;
-
-  $('provider-name').value =
-    provider?.name || names[selectedType];
-
-  $('provider-model').value =
-    provider?.model || '';
-
-  $('provider-url').value =
-    provider?.base_url || '';
-
-  $('provider-key').value = '';
-
-  resetKeyVisibility();
-
-  message('');
-
-  $('ai-provider-form').hidden = false;
-
-  updateFormFields();
-
-  $('provider-name').focus();
-}
-
-function resetKeyVisibility() {
-  $('provider-key').type = 'password';
-
-  $('toggle-provider-key').textContent = 'Show';
-
-  $('toggle-provider-key').setAttribute(
-    'aria-pressed',
-    'false'
-  );
-}
-
-function closeForm() {
-  $('provider-key').value = '';
-
-  resetKeyVisibility();
-
-  $('ai-provider-form').reset();
-  $('ai-provider-form').hidden = true;
-
-  editingId = null;
-}
-
-  function init() {
-    if (!window.devorbitAI) {
-      $('ai-connection-status').textContent =
-        'AI configuration unavailable';
-
-      return;
+            target.append(card);
+        }
     }
 
-    const dialog = $('ai-settings-dialog');
+    // Synchronization and operation locking
 
-function openSettings() {
-  if (dialog.open) return;
+    async function refresh() {
+        const requestVersion = ++refreshVersion;
+        const eventVersion = statusVersion;
 
-  $('ai-control-message').textContent = '';
-  message('');
+        const [nextProviders, nextStatus] = await Promise.all([
+            unwrap(bridge.listProviders()),
+            unwrap(bridge.getStatus())
+        ]);
 
-  dialog.showModal();
+        if (disposed || requestVersion !== refreshVersion) return;
 
-  run(async () => {});
-}
+        if (!Array.isArray(nextProviders)) {
+            throw new Error('Invalid provider list received.');
+        }
 
-$('open-ai-settings').addEventListener(
-  'click',
-  openSettings
-);
+        if (eventVersion !== statusVersion) {
+            return refresh();
+        }
 
-$('open-global-settings').addEventListener(
-  'click',
-  openSettings
-);
+        providers = nextProviders;
 
-$('toggle-provider-key').addEventListener(
-  'click',
-  () => {
-    const input = $('provider-key');
-    const button = $('toggle-provider-key');
+        if (!acceptStatus(nextStatus)) {
+            throw new Error('Unable to synchronize provider status.');
+        }
 
-    const visible = input.type === 'password';
+        synchronized = true;
 
-    input.type = visible
-      ? 'text'
-      : 'password';
+        updateControls();
+        renderProviders();
+    }
 
-    button.textContent = visible
-      ? 'Hide'
-      : 'Show';
+    function setBusy(value) {
+        busy = Boolean(value);
 
-    button.setAttribute(
-      'aria-pressed',
-      String(visible)
-    );
-  }
-);
+        const form = $('ai-provider-form');
 
-    $('close-ai-settings').addEventListener(
-      'click',
-      () => dialog.close()
-    );
+        for (const field of form.elements) {
+            field.disabled = busy;
+        }
 
-    dialog.addEventListener('close', closeForm);
+        $('provider-type').disabled = true;
 
+        const closeButton = $('close-ai-settings');
 
-    $('cancel-provider-form').addEventListener(
-      'click',
-      closeForm
-    );
+        closeButton.disabled = busy;
 
+        updateControls();
+        renderProviders();
+    }
 
+    async function run(callback) {
+        if (busy || disposed) return false;
 
-    $('ai-provider-form').addEventListener(
-      'submit',
-      event => {
-        event.preventDefault();
+        setBusy(true);
 
+        let success = true;
+
+        try {
+            await callback();
+
+        } catch (error) {
+            success = false;
+
+            const text = describeError(error);
+
+            message(text, true);
+            controlMessage(text, true);
+
+        } finally {
+            if (!disposed) {
+                try {
+                    await refresh();
+
+                } catch (error) {
+                    success = false;
+                    synchronized = false;
+
+                    const text = describeError(error);
+
+                    message(text, true);
+                    controlMessage(text, true);
+                }
+
+                if (!disposed) {
+                    setBusy(false);
+                }
+            }
+        }
+
+        return success;
+    }
+
+    function handleStatusChanged(nextStatus) {
+        if (disposed || !acceptStatus(nextStatus)) return;
+
+        statusVersion++;
+
+        updateControls();
+
+        // A running operation will refresh the full
+        // provider list before unlocking the controls.
         if (busy) return;
 
+        run(async () => {});
+    }
+
+    function selectProvider(id) {
+        if (!id || busy || disposed) return;
+
+        return run(async () => {
+            controlMessage('Switching AI provider...');
+
+            await unwrap(bridge.selectProvider(id));
+
+            message('Provider selected.');
+            controlMessage('');
+        });
+    }
+
+    // Provider configuration form
+
+    function resetKeyVisibility() {
+        const input = $('provider-key');
+        const button = $('toggle-provider-key');
+
+        input.type = 'password';
+        button.textContent = 'Show';
+        button.setAttribute('aria-pressed', 'false');
+    }
+
+    function updateFormFields() {
         const type = $('provider-type').value;
+        const customUrl = type === 'ollama' || type === 'custom';
+
+        const url = $('provider-url');
+        const key = $('provider-key');
+
+        $('provider-url-field').hidden = !customUrl;
+        url.required = customUrl;
+
+        if (type === 'ollama' && !url.value) {
+            url.value = 'http://localhost:11434/v1';
+        }
+
+        const existing = providers.find(
+            provider => provider.id === editingId
+        );
+
+        const endpointChanged =
+            customUrl &&
+            existing &&
+            url.value.trim().replace(/\/+$/, '') !==
+                existing.base_url.replace(/\/+$/, '');
+
+        const requiresKey =
+            type !== 'ollama' && type !== 'custom';
+
+        key.required = Boolean(
+            (requiresKey && !existing?.has_api_key) ||
+            (endpointChanged && existing?.has_api_key)
+        );
+
+        $('provider-key-hint').textContent =
+            endpointChanged && existing?.has_api_key
+                ? 'Enter the API key again when changing the endpoint.'
+                : existing?.has_api_key
+                    ? 'Leave blank to retain the saved API key.'
+                    : requiresKey
+                        ? 'API keys are stored using device encryption.'
+                        : 'API key is optional for this provider.';
+    }
+
+    function openForm(provider = null, type = 'gemini') {
+        if (busy || disposed) return;
+
+        editingId = provider?.id || null;
+
+        const selectedType = provider?.provider_type || type;
+        const form = $('ai-provider-form');
+
+        form.reset();
+
+        $('provider-form-title').textContent = provider
+            ? `Edit ${names[selectedType]}`
+            : `Configure ${names[selectedType]}`;
+
+        $('provider-type').value = selectedType;
+        $('provider-type').disabled = true;
+
+        $('provider-name').value =
+            provider?.name || names[selectedType];
+
+        $('provider-model').value = provider?.model || '';
+        $('provider-url').value = provider?.base_url || '';
+        $('provider-key').value = '';
+
+        resetKeyVisibility();
+
+        message('');
+
+        form.hidden = false;
+
+        updateFormFields();
+
+        $('provider-name').focus();
+    }
+
+    function closeForm() {
+        const form = $('ai-provider-form');
+
+        $('provider-key').value = '';
+
+        resetKeyVisibility();
+
+        form.reset();
+        form.hidden = true;
+
+        editingId = null;
+    }
+
+    function submitProvider(event) {
+        event.preventDefault();
+
+        if (busy || disposed) return;
+
+        const form = $('ai-provider-form');
+
+        updateFormFields();
+
+        if (!form.reportValidity()) return;
+
+        const type = $('provider-type').value;
+        const id = editingId;
 
         const config = {
-          providerType: type,
-
-          name: $('provider-name').value.trim(),
-
-          model: $('provider-model').value.trim()
+            providerType: type,
+            name: $('provider-name').value.trim(),
+            model: $('provider-model').value.trim()
         };
 
         if (type === 'custom' || type === 'ollama') {
-          config.baseUrl =
-            $('provider-url').value.trim();
+            config.baseUrl = $('provider-url').value.trim();
         }
 
         const key = $('provider-key').value.trim();
 
         if (key) config.apiKey = key;
 
-        const id = editingId;
-
+        // Never retain the key in the form after submission.
         $('provider-key').value = '';
+        resetKeyVisibility();
 
         run(async () => {
-          if (id) {
-            await unwrap(
-              window.devorbitAI.updateProvider(
-                id,
-                config
-              )
+            try {
+                if (id) {
+                    await unwrap(bridge.updateProvider(id, config));
+                } else {
+                    await unwrap(bridge.createProvider(config));
+                }
+
+                closeForm();
+
+                message(
+                    'Provider saved. Test the connection to verify it.'
+                );
+
+                controlMessage('');
+
+            } finally {
+                delete config.apiKey;
+            }
+        });
+    }
+
+    // Settings dialog
+
+    function openSettings() {
+        if (!initialized || disposed) return;
+
+        const dialog = $('ai-settings-dialog');
+
+        if (dialog.open) return;
+
+        message('');
+        controlMessage('');
+
+        dialog.showModal();
+
+        if (!busy) {
+            run(async () => {});
+        }
+    }
+
+    function init() {
+        if (initialized || disposed) return;
+
+        bridge = window.devorbitAI;
+
+        const required = [
+            'ai-connection-status',
+            'auto-analysis-toggle',
+            'ai-model-select',
+            'model-label',
+            'cloud-provider-list',
+            'local-provider-list',
+            'ai-settings-message',
+            'ai-control-message',
+            'ai-settings-dialog',
+            'close-ai-settings',
+            'ai-provider-form',
+            'provider-form-title',
+            'provider-type',
+            'provider-name',
+            'provider-model',
+            'provider-url-field',
+            'provider-url',
+            'provider-key',
+            'provider-key-hint',
+            'toggle-provider-key',
+            'cancel-provider-form'
+        ];
+
+        const missing = required.filter(id => !$(id));
+
+        if (!bridge || missing.length) {
+            console.error(
+                '[DevOrbit] AI settings unavailable.',
+                missing
             );
-          } else {
-            await unwrap(
-              window.devorbitAI.createProvider(
-                config
-              )
+
+            const indicator = $('ai-connection-status');
+
+            if (indicator) {
+                indicator.textContent = 'AI configuration unavailable';
+            }
+
+            window.DevOrbitChat?.setConfigured?.(false);
+
+            return;
+        }
+
+        initialized = true;
+
+        const dialog = $('ai-settings-dialog');
+
+        listen($('open-ai-settings'), 'click', openSettings);
+        listen($('open-global-settings'), 'click', openSettings);
+
+        listen($('close-ai-settings'), 'click', () => {
+            if (!busy) dialog.close();
+        });
+
+        listen(dialog, 'cancel', event => {
+            if (busy) event.preventDefault();
+        });
+
+        listen(dialog, 'close', closeForm);
+
+        listen($('cancel-provider-form'), 'click', () => {
+            if (!busy) closeForm();
+        });
+
+        listen($('provider-url'), 'input', updateFormFields);
+
+        listen($('toggle-provider-key'), 'click', () => {
+            const input = $('provider-key');
+            const button = $('toggle-provider-key');
+
+            const visible = input.type === 'password';
+
+            input.type = visible ? 'text' : 'password';
+            button.textContent = visible ? 'Hide' : 'Show';
+
+            button.setAttribute(
+                'aria-pressed',
+                String(visible)
             );
-          }
-
-          closeForm();
-
-          message(
-            'Provider saved. Test the connection to verify it.'
-          );
         });
-      }
-    );
 
-    $('ai-model-select').addEventListener(
-      'change',
-      event => {
-        const id = event.target.value;
+        listen($('ai-provider-form'), 'submit', submitProvider);
 
-        if (!id) return;
+        listen($('ai-model-select'), 'change', event => {
+            const id = event.target.value;
 
-        run(async () => {
-          await unwrap(
-            window.devorbitAI.selectProvider(id)
-          );
+            if (!id || busy) {
+                updateControls();
+                return;
+            }
 
-          $('ai-control-message').textContent = '';
+            selectProvider(id);
         });
-      }
-    );
 
-    $('auto-analysis-toggle').addEventListener(
-      'change',
-      event => {
-        const enabled = event.target.checked;
+        listen($('auto-analysis-toggle'), 'change', event => {
+            const enabled = event.target.checked;
 
-        run(async () => {
-          await unwrap(
-            window.devorbitAI.setAutomaticAnalysis(
-              enabled
-            )
-          );
+            if (busy || !synchronized) {
+                updateControls();
+                return;
+            }
 
-          $('ai-control-message').textContent =
-            enabled
-              ? 'Automatic analysis enabled.'
-              : 'Automatic analysis disabled.';
+            run(async () => {
+                await unwrap(
+                    bridge.setAutomaticAnalysis(enabled)
+                );
+
+                controlMessage(
+                    enabled
+                        ? 'Automatic analysis enabled.'
+                        : 'Automatic analysis disabled.'
+                );
+            });
         });
-      }
-    );
 
-    run(async () => {});
-  }
+        unsubscribeStatus = bridge.onStatusChanged(
+            handleStatusChanged
+        );
 
-  window.DevOrbitAISettings = {
-    init
-  };
+        closeForm();
+
+        run(async () => {});
+    }
+
+    window.DevOrbitAISettings = Object.freeze({
+        init,
+        open: openSettings,
+
+        getState: () => ({
+            configured: synchronized && Boolean(status?.configured),
+            busy,
+            synchronized,
+            provider: status?.activeProvider
+                ? { ...status.activeProvider }
+                : null,
+            connectionStatus: status?.connectionStatus || 'untested',
+            automaticAnalysis: Boolean(status?.automaticAnalysis),
+            revision: status?.revision ?? null
+        })
+    });
+
+    window.addEventListener('pagehide', () => {
+        disposed = true;
+
+        events.abort();
+
+        unsubscribeStatus?.();
+
+        if ($('provider-key')) {
+            $('provider-key').value = '';
+        }
+    }, { once: true });
 })();
