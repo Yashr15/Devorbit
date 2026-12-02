@@ -1,29 +1,25 @@
-const { EventEmitter } = require('events');
-const { randomUUID } = require('crypto');
-const os = require('os');
+
+'use strict';
+
+const { EventEmitter } = require('node:events');
+const { randomUUID } = require('node:crypto');
+const os = require('node:os');
 
 const { PtyManager } = require('./pty-manager');
 
 class TerminalSessionManager extends EventEmitter {
-
   constructor() {
     super();
 
     this.sessions = new Map();
-
     this.activeSessionId = null;
-
     this.nextTerminalNumber = 1;
 
     this.shuttingDown = false;
+    this.shutdownPromise = null;
   }
 
-  // ==========================================
-  // 1. CREATE TERMINAL SESSION
-  // ==========================================
-
   createSession(options = {}) {
-
     if (this.shuttingDown) {
       throw new Error(
         'Terminal manager is shutting down.'
@@ -32,17 +28,23 @@ class TerminalSessionManager extends EventEmitter {
 
     const id = randomUUID();
 
-    const name =
-      options.name ||
-      `Terminal ${this.nextTerminalNumber++}`;
+    const name = options.name === undefined
+      ? `Terminal ${this.nextTerminalNumber}`
+      : this.validateName(options.name);
 
-    const cwd =
-      options.cwd || os.homedir();
+    const cwd = options.cwd || os.homedir();
 
     const pty = new PtyManager({
       id,
-      cwd
+      cwd,
+      shell: options.shell,
+      cols: options.cols,
+      rows: options.rows
     });
+
+    if (options.name === undefined) {
+      this.nextTerminalNumber++;
+    }
 
     const session = {
       id,
@@ -52,69 +54,16 @@ class TerminalSessionManager extends EventEmitter {
       pty,
       status: 'running',
       createdAt: Date.now(),
+      exitedAt: null,
       lastErrorContext: null,
       exitCode: null,
+      signal: null,
       closePromise: null
     };
 
     this.sessions.set(id, session);
 
-    // Route output to the correct terminal.
-
-    pty.on('data', data => {
-
-      if (session.status !== 'running') return;
-
-      this.emit('data', {
-        sessionId: id,
-        data
-      });
-
-    });
-
-    // Keep error context isolated per session.
-
-    pty.on('error-detected', context => {
-
-      if (session.status !== 'running') return;
-
-      session.lastErrorContext = context;
-
-      this.emit('error-detected', {
-        ...context,
-        sessionId: id
-      });
-
-    });
-
-    // Handle PTY errors without crashing the app.
-
-    pty.on('error', error => {
-
-      this.emit('session-error', {
-        sessionId: id,
-        message: error.message
-      });
-
-    });
-
-    // Handle natural shell termination.
-
-    pty.on('exit', ({ exitCode, signal }) => {
-
-      session.exitCode = exitCode;
-
-      if (session.status !== 'closing') {
-        session.status = 'exited';
-      }
-
-      this.emit('session-exit', {
-        sessionId: id,
-        exitCode,
-        signal
-      });
-
-    });
+    this.registerSessionEvents(session);
 
     this.activeSessionId = id;
 
@@ -125,66 +74,94 @@ class TerminalSessionManager extends EventEmitter {
     return metadata;
   }
 
-  // ==========================================
-  // 2. SERIALIZE SESSION METADATA
-  // ==========================================
+  registerSessionEvents(session) {
+    const { id, pty } = session;
+
+    pty.on('data', data => {
+      if (!this.sessions.has(id)) {
+        return;
+      }
+
+      this.emit('data', {
+        sessionId: id,
+        data
+      });
+    });
+
+    pty.on('error-detected', context => {
+      if (session.status !== 'running') {
+        return;
+      }
+
+      session.lastErrorContext = {
+        ...context,
+        sessionId: id
+      };
+
+      session.cwd = context.cwd || session.cwd;
+
+      this.emit('error-detected', {
+        ...session.lastErrorContext
+      });
+    });
+
+    pty.on('error', error => {
+      this.reportSessionError(id, error);
+    });
+
+    pty.on('exit', ({ exitCode, signal }) => {
+      session.exitCode = exitCode;
+      session.signal = signal;
+      session.exitedAt = Date.now();
+
+      if (session.status !== 'closing') {
+        session.status = 'exited';
+      }
+
+      this.emit('session-exit', {
+        sessionId: id,
+        exitCode,
+        signal
+      });
+    });
+  }
 
   serialize(session) {
-
     return {
       id: session.id,
       name: session.name,
-      cwd: session.cwd,
+      cwd: session.pty.cwd || session.cwd,
+      shell: session.pty.shell,
       projectId: session.projectId,
       status: session.status,
       createdAt: session.createdAt,
+      exitedAt: session.exitedAt,
       exitCode: session.exitCode,
-
-      active:
-        session.id === this.activeSessionId
+      signal: session.signal,
+      active: session.id === this.activeSessionId
     };
-
   }
 
-  // ==========================================
-  // 3. SESSION LOOKUP
-  // ==========================================
-
-  getSession(id) {
-
-    return this.sessions.get(id) || null;
-
-  }
-
-  listSessions() {
-
-    return Array.from(
-      this.sessions.values(),
-      session => this.serialize(session)
-    );
-
-  }
-
-  getActiveSession() {
-
-    return this.getSession(
-      this.activeSessionId
-    );
-
-  }
-
-  // ==========================================
-  // 4. SWITCH ACTIVE SESSION
-  // ==========================================
-
-  selectSession(id) {
-
-    if (this.shuttingDown) {
+  validateName(name) {
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.trim().length > 80 ||
+      /[\x00-\x1f\x7f]/.test(name)
+    ) {
       throw new Error(
-        'Terminal manager is shutting down.'
+        'Terminal name must contain 1–80 valid characters.'
       );
     }
 
+    return name.trim();
+  }
+
+  getSession(id) {
+    return this.sessions.get(id) || null;
+  }
+
+  requireSession(id) {
     const session = this.getSession(id);
 
     if (!session) {
@@ -192,6 +169,29 @@ class TerminalSessionManager extends EventEmitter {
         'Terminal session not found.'
       );
     }
+
+    return session;
+  }
+
+  listSessions() {
+    return Array.from(
+      this.sessions.values(),
+      session => this.serialize(session)
+    );
+  }
+
+  getActiveSession() {
+    return this.getSession(this.activeSessionId);
+  }
+
+  selectSession(id) {
+    if (this.shuttingDown) {
+      throw new Error(
+        'Terminal manager is shutting down.'
+      );
+    }
+
+    const session = this.requireSession(id);
 
     if (session.status === 'closing') {
       throw new Error(
@@ -203,57 +203,33 @@ class TerminalSessionManager extends EventEmitter {
 
     const metadata = this.serialize(session);
 
-    this.emit(
-      'session-selected',
-      metadata
-    );
+    this.emit('session-selected', metadata);
 
     return metadata;
   }
 
-  // ==========================================
-  // 5. RENAME SESSION
-  // ==========================================
-
   renameSession(id, name) {
+    const session = this.requireSession(id);
 
-    const session = this.getSession(id);
-
-    if (!session) {
+    if (session.status === 'closing') {
       throw new Error(
-        'Terminal session not found.'
+        'Terminal session is closing.'
       );
     }
 
-    if (
-      typeof name !== 'string' ||
-      !name.trim() ||
-      name.trim().length > 80
-    ) {
-      throw new Error(
-        'Terminal name must contain 1–80 characters.'
-      );
-    }
-
-    session.name = name.trim();
+    session.name = this.validateName(name);
 
     const metadata = this.serialize(session);
 
-    this.emit(
-      'session-renamed',
-      metadata
-    );
+    this.emit('session-renamed', metadata);
 
     return metadata;
   }
 
-  // ==========================================
-  // 6. TERMINAL INPUT
-  // ==========================================
-
   write(id, data) {
-
-    if (this.shuttingDown) return false;
+    if (this.shuttingDown) {
+      return false;
+    }
 
     const session = this.getSession(id);
 
@@ -261,34 +237,32 @@ class TerminalSessionManager extends EventEmitter {
       !session ||
       session.status !== 'running' ||
       typeof data !== 'string' ||
-      data.length > 10000
+      data.length === 0
     ) {
       return false;
     }
 
-    session.pty.write(data);
+    try {
+      session.pty.write(data);
 
-    return true;
+      return true;
+    } catch (error) {
+      this.reportSessionError(id, error);
+
+      return false;
+    }
   }
 
-  // ==========================================
-  // 7. TERMINAL RESIZE
-  // ==========================================
-
   resize(id, cols, rows) {
-
-    if (this.shuttingDown) return false;
+    if (this.shuttingDown) {
+      return false;
+    }
 
     const session = this.getSession(id);
 
     if (
       !session ||
-      session.status !== 'running'
-    ) {
-      return false;
-    }
-
-    if (
+      session.status !== 'running' ||
       !Number.isInteger(cols) ||
       !Number.isInteger(rows) ||
       cols < 2 ||
@@ -299,29 +273,74 @@ class TerminalSessionManager extends EventEmitter {
       return false;
     }
 
-    session.pty.resize(cols, rows);
+    try {
+      session.pty.resize(cols, rows);
+
+      return true;
+    } catch (error) {
+      this.reportSessionError(id, error);
+
+      return false;
+    }
+  }
+
+  getLastErrorContext(id) {
+    const session = this.getSession(id);
+
+    if (!session?.lastErrorContext) {
+      return null;
+    }
+
+    return {
+      ...session.lastErrorContext
+    };
+  }
+
+  clearLastErrorContext(id) {
+    const session = this.getSession(id);
+
+    if (!session) {
+      return false;
+    }
+
+    session.lastErrorContext = null;
 
     return true;
   }
 
-  // ==========================================
-  // 8. SESSION-SPECIFIC AI CONTEXT
-  // ==========================================
-
-  getLastErrorContext(id) {
-
-    const session = this.getSession(id);
-
-    return session?.lastErrorContext || null;
-
+  reportSessionError(id, error) {
+    this.emit('session-error', {
+      sessionId: id,
+      message: error instanceof Error
+        ? error.message
+        : String(error)
+    });
   }
 
-  // ==========================================
-  // 9. CLOSE TERMINAL SESSION
-  // ==========================================
+  selectFallbackSession() {
+    const remaining = Array.from(
+      this.sessions.values()
+    );
+
+    const running = remaining.filter(
+      session => session.status === 'running'
+    );
+
+    if (running.length > 0) {
+      this.activeSessionId = running.at(-1).id;
+
+      return;
+    }
+
+    const available = remaining.filter(
+      session => session.status !== 'closing'
+    );
+
+    this.activeSessionId =
+      available.at(-1)?.id || null;
+  }
 
   async closeSession(id) {
-
     const session = this.getSession(id);
 
     if (!session) {
@@ -335,65 +354,48 @@ class TerminalSessionManager extends EventEmitter {
     session.status = 'closing';
 
     session.closePromise = (async () => {
-
       try {
-
-        // Preserve existing native PTY shutdown.
-
         await session.pty.kill();
-
-        session.pty.removeAllListeners();
-
-        this.sessions.delete(id);
-
-        if (this.activeSessionId === id) {
-
-          const remaining = Array.from(
-            this.sessions.values()
-          ).filter(
-            item => item.status !== 'closing'
-          );
-
-          this.activeSessionId =
-            remaining.at(-1)?.id || null;
-
-        }
-
-        this.emit('session-closed', {
-          sessionId: id,
-          activeSessionId: this.activeSessionId
-        });
-
-        return true;
-
       } catch (error) {
+        // Retain sessions whose process termination
+        // could not be confirmed.
 
-        // Retain the session if native process
-        // termination could not be confirmed.
-
-        session.status = 'close-failed';
+        session.status = session.pty.exited
+          ? 'exited'
+          : 'close-failed';
 
         session.closePromise = null;
 
-        this.emit('session-error', {
-          sessionId: id,
-          message: error.message
-        });
+        this.reportSessionError(id, error);
 
         throw error;
-
       }
 
+      session.pty.removeAllListeners();
+
+      session.lastErrorContext = null;
+
+      this.sessions.delete(id);
+
+      if (this.activeSessionId === id) {
+        this.selectFallbackSession();
+      }
+
+      this.emit('session-closed', {
+        sessionId: id,
+        activeSessionId: this.activeSessionId
+      });
+
+      return true;
     })();
 
     return session.closePromise;
   }
 
-  // ==========================================
-  // 10. GRACEFUL APPLICATION SHUTDOWN
-  // ==========================================
-
-  async closeAll() {
+  closeAll() {
+    if (this.shutdownPromise) {
+      return this.shutdownPromise;
+    }
 
     this.shuttingDown = true;
 
@@ -401,26 +403,43 @@ class TerminalSessionManager extends EventEmitter {
       this.sessions.keys()
     );
 
-    const results = await Promise.allSettled(
-      ids.map(id => this.closeSession(id))
-    );
-
-    const failures = results.filter(
-      result => result.status === 'rejected'
-    );
-
-    if (failures.length > 0) {
-
-      throw new Error(
-        `Unable to confirm closure of ${failures.length} terminal session(s).`
+    const attempt = (async () => {
+      const results = await Promise.allSettled(
+        ids.map(id => this.closeSession(id))
       );
 
-    }
+      const failures = results.filter(
+        result => result.status === 'rejected'
+      );
 
-    this.activeSessionId = null;
+      if (failures.length > 0) {
+        throw new Error(
+          `Unable to confirm closure of ${failures.length} terminal session(s).`
+        );
+      }
 
+      this.activeSessionId = null;
+    })();
+
+    this.shutdownPromise = attempt.catch(error => {
+      // Restore manager availability when application
+      // shutdown cannot be completed.
+
+      this.shuttingDown = false;
+      this.shutdownPromise = null;
+
+      if (
+        !this.activeSessionId ||
+        !this.sessions.has(this.activeSessionId)
+      ) {
+        this.selectFallbackSession();
+      }
+
+      throw error;
+    });
+
+    return this.shutdownPromise;
   }
-
 }
 
 module.exports = {
