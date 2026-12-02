@@ -1,3 +1,8 @@
+
+'use strict';
+
+const { EventEmitter } = require('node:events');
+
 const {
   getDatabase,
   getOrCreateLocalUser
@@ -48,16 +53,23 @@ const PRESETS = Object.freeze({
   }
 });
 
-class ProviderManager {
+class ProviderManager extends EventEmitter {
   constructor() {
+    super();
+
     this.userId = getOrCreateLocalUser().id;
+
+    this.revision = 0;
+    this.connectionResults = new Map();
+    this.mutationQueue = Promise.resolve();
   }
 
   getSetting(key, fallback = null) {
     const row = getDatabase().prepare(`
       SELECT value
       FROM settings
-      WHERE user_id = ? AND key = ?
+      WHERE user_id = ?
+        AND key = ?
     `).get(this.userId, key);
 
     return row ? row.value : fallback;
@@ -66,67 +78,55 @@ class ProviderManager {
   setSetting(key, value) {
     getDatabase().prepare(`
       INSERT INTO settings (
-        user_id, key, value
+        user_id,
+        key,
+        value
       ) VALUES (?, ?, ?)
 
       ON CONFLICT(user_id, key)
       DO UPDATE SET value = excluded.value
-    `).run(this.userId, key, String(value));
+    `).run(
+      this.userId,
+      key,
+      String(value)
+    );
   }
 
-  validateConfig(input, existing = null) {
-    if (!input || typeof input !== 'object') {
-      throw new Error('Invalid provider configuration.');
-    }
+  enqueueMutation(callback) {
+    const operation =
+      this.mutationQueue.then(callback);
 
-    const providerType =
-      existing?.provider_type || input.providerType;
+    this.mutationQueue =
+      operation.catch(() => {});
 
-    if (!Object.hasOwn(PRESETS, providerType)) {
-      throw new Error('Unsupported AI provider.');
-    }
+    return operation;
+  }
 
-    const preset = PRESETS[providerType];
-
-    const name = String(
-      input.name ??
-      existing?.name ??
-      preset.name
-    ).trim();
-
-    const model = String(
-      input.model ??
-      existing?.model ??
-      ''
-    ).trim();
-
-    if (!name || name.length > 120) {
-      throw new Error('Invalid provider name.');
-    }
-
-    if (!model || model.length > 200) {
-      throw new Error('A valid model is required.');
-    }
-
-    let baseUrl;
-
+  validateText(value, maximum, message) {
     if (
-      providerType === 'custom' ||
-      providerType === 'ollama'
+      typeof value !== 'string' ||
+      !value.trim() ||
+      value.trim().length > maximum ||
+      /[\x00-\x1f\x7f]/.test(value)
     ) {
-      baseUrl = String(
-        input.baseUrl ??
-        existing?.base_url ??
-        preset.baseUrl
-      ).trim();
-    } else {
-      baseUrl = preset.baseUrl;
+      throw new Error(message);
+    }
+
+    return value.trim();
+  }
+
+  validateBaseUrl(value) {
+    if (
+      typeof value !== 'string' ||
+      value.length > 2048
+    ) {
+      throw new Error('Invalid provider URL.');
     }
 
     let url;
 
     try {
-      url = new URL(baseUrl);
+      url = new URL(value.trim());
     } catch {
       throw new Error('Invalid provider URL.');
     }
@@ -157,9 +157,79 @@ class ProviderManager {
       );
     }
 
-    baseUrl = url.href.replace(/\/+$/, '');
+    return url.href.replace(/\/+$/, '');
+  }
 
-    let encryptedApiKey;
+  requiresApiKey(providerType) {
+    return (
+      providerType !== 'ollama' &&
+      providerType !== 'custom'
+    );
+  }
+
+  async validateConfig(input, existing = null) {
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      Array.isArray(input)
+    ) {
+      throw new Error(
+        'Invalid provider configuration.'
+      );
+    }
+
+    const providerType =
+      existing?.provider_type ??
+      input.providerType;
+
+    if (
+      typeof providerType !== 'string' ||
+      !Object.hasOwn(PRESETS, providerType)
+    ) {
+      throw new Error(
+        'Unsupported AI provider.'
+      );
+    }
+
+    if (
+      existing &&
+      input.providerType !== undefined &&
+      input.providerType !== existing.provider_type
+    ) {
+      throw new Error(
+        'An existing provider type cannot be changed.'
+      );
+    }
+
+    const preset = PRESETS[providerType];
+
+    const name = this.validateText(
+      input.name ??
+        existing?.name ??
+        preset.name,
+      120,
+      'Invalid provider name.'
+    );
+
+    const model = this.validateText(
+      input.model ??
+        existing?.model ??
+        '',
+      200,
+      'A valid model is required.'
+    );
+
+    const customEndpoint =
+      providerType === 'custom' ||
+      providerType === 'ollama';
+
+    const baseUrl = this.validateBaseUrl(
+      customEndpoint
+        ? input.baseUrl ??
+          existing?.base_url ??
+          preset.baseUrl
+        : preset.baseUrl
+    );
 
     if (
       input.apiKey !== undefined &&
@@ -168,37 +238,33 @@ class ProviderManager {
       throw new Error('Invalid API key.');
     }
 
-    if (input.apiKey?.trim()) {
-      encryptedApiKey = encryptApiKey(
-        input.apiKey
+    const newKey = input.apiKey?.trim();
+
+    if (
+      existing?.encrypted_api_key &&
+      existing.base_url !== baseUrl &&
+      !newKey
+    ) {
+      throw new Error(
+        'Re-enter the API key when changing the provider URL.'
       );
     }
 
-    const hasKey = Boolean(
-      encryptedApiKey ||
-      existing?.encrypted_api_key
-    );
-
     if (
-      providerType !== 'ollama' &&
-      providerType !== 'custom' &&
-      !hasKey
+      this.requiresApiKey(providerType) &&
+      !newKey &&
+      !existing?.encrypted_api_key
     ) {
       throw new Error(
         'An API key is required for this provider.'
       );
     }
 
-    // Do not silently forward an existing key
-    // to a newly configured endpoint.
-    if (
-      existing?.encrypted_api_key &&
-      existing.base_url !== baseUrl &&
-      !encryptedApiKey
-    ) {
-      throw new Error(
-        'Re-enter the API key when changing the provider URL.'
-      );
+    let encryptedApiKey;
+
+    if (newKey) {
+      encryptedApiKey =
+        await encryptApiKey(newKey);
     }
 
     return {
@@ -211,85 +277,160 @@ class ProviderManager {
   }
 
   list() {
-    return repository.listProviders(this.userId);
-  }
-
-  create(input) {
-    const config = this.validateConfig(input);
-
-    const provider = repository.createProvider(
-      this.userId,
-      config
-    );
-
-    if (!this.getActiveProvider()) {
-      this.select(provider.id);
-    }
-
-    return provider;
-  }
-
-  update(providerId, input) {
-    const existing =
-      repository.getProviderWithCredential(
-        this.userId,
-        providerId
-      );
-
-    if (!existing) {
-      throw new Error('AI provider not found.');
-    }
-
-    const config = this.validateConfig(
-      input,
-      existing
-    );
-
-    return repository.updateProvider(
-      this.userId,
-      providerId,
-      config
+    return repository.listProviders(
+      this.userId
     );
   }
 
-  remove(providerId) {
-    const activeId = this.getSetting(
-      'active_ai_provider'
-    );
-
-    return getDatabase().transaction(() => {
-      const removed = repository.removeProvider(
-        this.userId,
-        providerId
-      );
-
-      if (removed && activeId === providerId) {
-        this.setSetting('active_ai_provider', '');
-        this.setAutomaticAnalysis(false);
-      }
-
-      return removed;
-    })();
-  }
-
-  select(providerId) {
-    const provider = repository.getProvider(
+  getProvider(providerId) {
+    return repository.getProvider(
       this.userId,
       providerId
     );
+  }
 
-    if (!provider || !provider.enabled) {
-      throw new Error(
-        'AI provider is unavailable.'
+  create(input) {
+    return this.enqueueMutation(async () => {
+      const config =
+        await this.validateConfig(input);
+
+      const provider =
+        getDatabase().transaction(() => {
+          const created =
+            repository.createProvider(
+              this.userId,
+              config
+            );
+
+          if (!this.getActiveProvider()) {
+            this.setSetting(
+              'active_ai_provider',
+              created.id
+            );
+          }
+
+          return created;
+        })();
+
+      this.notifyChange('created');
+
+      return provider;
+    });
+  }
+
+  update(providerId, input) {
+    return this.enqueueMutation(async () => {
+      const existing =
+        repository.getProviderWithCredential(
+          this.userId,
+          providerId
+        );
+
+      if (!existing) {
+        throw new Error(
+          'AI provider not found.'
+        );
+      }
+
+      const config =
+        await this.validateConfig(
+          input,
+          existing
+        );
+
+      const provider =
+        repository.updateProvider(
+          this.userId,
+          providerId,
+          config
+        );
+
+      if (!provider) {
+        throw new Error(
+          'AI provider could not be updated.'
+        );
+      }
+
+      this.connectionResults.delete(
+        providerId
       );
-    }
 
-    this.setSetting(
-      'active_ai_provider',
-      provider.id
-    );
+      this.notifyChange('updated');
 
-    return provider;
+      return provider;
+    });
+  }
+
+  remove(providerId) {
+    return this.enqueueMutation(() => {
+      const removed =
+        getDatabase().transaction(() => {
+          const activeId = this.getSetting(
+            'active_ai_provider'
+          );
+
+          const result =
+            repository.removeProvider(
+              this.userId,
+              providerId
+            );
+
+          if (
+            result &&
+            activeId === providerId
+          ) {
+            this.setSetting(
+              'active_ai_provider',
+              ''
+            );
+
+            this.setSetting(
+              'automatic_error_analysis',
+              false
+            );
+          }
+
+          return result;
+        })();
+
+      if (removed) {
+        this.connectionResults.delete(
+          providerId
+        );
+
+        this.notifyChange('removed');
+      }
+
+      return removed;
+    });
+  }
+
+  select(providerId) {
+    return this.enqueueMutation(() => {
+      const provider =
+        this.getProvider(providerId);
+
+      if (!provider || !provider.enabled) {
+        throw new Error(
+          'AI provider is unavailable.'
+        );
+      }
+
+      const previousId = this.getSetting(
+        'active_ai_provider'
+      );
+
+      if (previousId !== provider.id) {
+        this.setSetting(
+          'active_ai_provider',
+          provider.id
+        );
+
+        this.notifyChange('selected');
+      }
+
+      return provider;
+    });
   }
 
   getActiveProvider() {
@@ -297,14 +438,15 @@ class ProviderManager {
       'active_ai_provider'
     );
 
-    if (!id) return null;
+    if (!id) {
+      return null;
+    }
 
-    const provider = repository.getProvider(
-      this.userId,
-      id
-    );
+    const provider = this.getProvider(id);
 
-    return provider?.enabled ? provider : null;
+    return provider?.enabled
+      ? provider
+      : null;
   }
 
   getAutomaticAnalysis() {
@@ -315,43 +457,88 @@ class ProviderManager {
   }
 
   setAutomaticAnalysis(enabled) {
-    if (typeof enabled !== 'boolean') {
-      throw new Error('Invalid analysis setting.');
-    }
+    return this.enqueueMutation(() => {
+      if (typeof enabled !== 'boolean') {
+        throw new Error(
+          'Invalid analysis setting.'
+        );
+      }
 
-    if (enabled && !this.getActiveProvider()) {
-      throw new Error(
-        'Configure an AI provider first.'
-      );
-    }
+      if (
+        enabled &&
+        !this.getActiveProvider()
+      ) {
+        throw new Error(
+          'Configure an AI provider first.'
+        );
+      }
 
-    this.setSetting(
-      'automatic_error_analysis',
-      enabled
-    );
+      if (
+        this.getAutomaticAnalysis() !== enabled
+      ) {
+        this.setSetting(
+          'automatic_error_analysis',
+          enabled
+        );
 
-    return enabled;
+        this.notifyChange(
+          'automatic-analysis-changed'
+        );
+      }
+
+      return enabled;
+    });
   }
 
   getStatus() {
-    const provider = this.getActiveProvider();
+    const provider =
+      this.getActiveProvider();
+
+    const connection = provider
+      ? this.connectionResults.get(
+          provider.id
+        ) || null
+      : null;
 
     return {
       configured: Boolean(provider),
+
       activeProvider: provider,
+
       automaticAnalysis:
         Boolean(provider) &&
-        this.getAutomaticAnalysis()
+        this.getAutomaticAnalysis(),
+
+      connectionStatus: connection
+        ? connection.status
+        : 'untested',
+
+      lastConnectionTest: connection,
+
+      revision: this.revision
     };
   }
 
-  buildProvider(providerId) {
+  notifyChange(reason) {
+    this.revision++;
+
+    this.emit('status-changed', {
+      reason,
+      ...this.getStatus()
+    });
+  }
+
+  async buildProvider(providerId) {
+    await this.mutationQueue;
+
     const id =
-      providerId ||
+      providerId ??
       this.getSetting('active_ai_provider');
 
     if (!id) {
-      throw new Error('No AI provider configured.');
+      throw new Error(
+        'No AI provider configured.'
+      );
     }
 
     const config =
@@ -361,57 +548,139 @@ class ProviderManager {
       );
 
     if (!config || !config.enabled) {
-      throw new Error('AI provider unavailable.');
+      throw new Error(
+        'AI provider unavailable.'
+      );
     }
 
-    const apiKey = decryptApiKey(
+    const revision = this.revision;
+
+    const apiKey = await decryptApiKey(
       config.encrypted_api_key
     );
 
+    if (revision !== this.revision) {
+      throw new Error(
+        'AI configuration changed. Retry the request.'
+      );
+    }
+
+    if (
+      this.requiresApiKey(
+        config.provider_type
+      ) &&
+      !apiKey
+    ) {
+      throw new Error(
+        'The selected provider requires an API key.'
+      );
+    }
+
     const options = {
       name: config.provider_type,
-      baseUrl: config.base_url,
+      baseUrl: this.validateBaseUrl(
+        config.base_url
+      ),
       model: config.model,
       apiKey
     };
 
-    if (config.provider_type === 'anthropic') {
-      return new AnthropicProvider(options);
-    }
+    const provider =
+      config.provider_type === 'anthropic'
+        ? new AnthropicProvider(options)
+        : new OpenAICompatibleProvider(
+            options
+          );
 
-    return new OpenAICompatibleProvider(options);
+    provider.configurationId = config.id;
+    provider.configurationRevision = revision;
+
+    return provider;
   }
 
   async testConnection(providerId) {
-    const provider = this.buildProvider(providerId);
-
     const started = Date.now();
 
+    let provider;
+
     try {
-      const response = await provider.complete({
-        system: 'You are testing an API connection.',
-        user: 'Reply with the single word OK.'
-      });
+      provider =
+        await this.buildProvider(providerId);
+
+      const response =
+        await provider.complete({
+          system:
+            'You are testing an API connection.',
+
+          user:
+            'Reply with the single word OK.'
+        });
 
       if (
         typeof response?.text !== 'string' ||
         !response.text.trim()
       ) {
-        throw new Error('Empty provider response.');
+        throw new Error(
+          'Empty provider response.'
+        );
       }
 
-      return {
+      if (
+        provider.configurationRevision !==
+        this.revision
+      ) {
+        throw new Error(
+          'AI configuration changed during the test.'
+        );
+      }
+
+      const result = {
         connected: true,
+        providerId:
+          provider.configurationId,
         provider: provider.name,
         model: provider.model,
         latencyMs: Date.now() - started,
         usage: response.usage || null
       };
 
-    } catch {
-      throw new Error(
-        'Connection test failed. Check the API key, model, endpoint, network and available quota.'
+      this.connectionResults.set(
+        provider.configurationId,
+        {
+          status: 'connected',
+          testedAt: Date.now(),
+          latencyMs: result.latencyMs
+        }
       );
+
+      this.emit('status-changed', {
+        reason: 'connection-tested',
+        ...this.getStatus()
+      });
+
+      return result;
+
+    } catch (error) {
+      if (
+        provider &&
+        provider.configurationRevision ===
+          this.revision
+      ) {
+        this.connectionResults.set(
+          provider.configurationId,
+          {
+            status: 'failed',
+            testedAt: Date.now()
+          }
+        );
+
+        this.emit('status-changed', {
+          reason: 'connection-failed',
+          ...this.getStatus()
+        });
+      }
+
+      throw error;
     }
   }
 }
