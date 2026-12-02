@@ -2,19 +2,18 @@
 (() => {
   'use strict';
 
-  // ==========================================
-  // 1. TERMINAL WORKSPACE INITIALIZATION
-  // ==========================================
-
   const bridge = window.devorbitTerminal;
+  const Layout = window.DevOrbitTerminalLayout;
 
   const terminalPane =
     document.getElementById('terminal-pane');
 
   if (
     !bridge ||
+    !Layout ||
     !terminalPane ||
-    !window.DevOrbitTerminalLayout
+    !window.Terminal ||
+    !window.FitAddon?.FitAddon
   ) {
     console.error(
       '[DevOrbit] Terminal workspace unavailable.'
@@ -23,208 +22,97 @@
     return;
   }
 
-  const sessions = new Map();
-  const subscriptions = [];
-
-  let activeSessionId = null;
-  let resizeFrame = null;
-  let creating = false;
-  let selecting = false;
-  let disposed = false;
-
-  // Recursive terminal workspace state.
-
-  const terminalLayout =
-    new window.DevOrbitTerminalLayout();
-
-  const splitDividers = new Map();
-
+  const MAX_TERMINALS = 32;
   const MAX_VISIBLE_TERMINALS = 8;
+  const MAX_PENDING_OUTPUT = 65536;
 
   const MIN_PANE_WIDTH = 180;
   const MIN_PANE_HEIGHT = 110;
-
   const DIVIDER_SIZE = 6;
 
-  let pendingSplit = null;
+  const TAB_COLORS = {
+    Default: '',
+    Blue: '#60a5fa',
+    Green: '#4ade80',
+    Yellow: '#facc15',
+    Orange: '#fb923c',
+    Red: '#f87171',
+    Purple: '#c084fc',
+    Pink: '#f472b6'
+  };
 
-  // ==========================================
-  // 2. CREATE WORKSPACE ELEMENTS
-  // ==========================================
+  const sessions = new Map();
+  const tabs = new Map();
+  const dividers = new Map();
+  const pendingOutput = new Map();
+  const subscriptions = [];
 
-  terminalPane.classList.add(
-    'multi-terminal-pane'
-  );
+  const tabOrder = [];
 
-  const toolbar =
-    document.createElement('div');
+  const layout = new Layout({
+    minWidth: MIN_PANE_WIDTH,
+    minHeight: MIN_PANE_HEIGHT,
+    dividerSize: DIVIDER_SIZE
+  });
 
-  toolbar.className = 'terminal-tab-toolbar';
+  let activeSessionId = null;
+  let creating = false;
+  let selecting = false;
+  let disposed = false;
+  let resizeFrame = null;
+  let draggedId = null;
+  let contextMenu = null;
+  let renamingId = null;
+  let statusError = null;
 
-  const tabList =
-    document.createElement('div');
+  // DOM utilities
 
-  tabList.className = 'terminal-tab-list';
-
-  tabList.setAttribute('role', 'tablist');
-
-  tabList.setAttribute(
-    'aria-label',
-    'Terminal sessions'
-  );
-
-  const addButton =
-    document.createElement('button');
-
-  addButton.type = 'button';
-  addButton.className = 'terminal-add-button';
-  addButton.textContent = '+';
-  addButton.title = 'New terminal';
-
-  addButton.setAttribute(
-    'aria-label',
-    'Create new terminal'
-  );
-
-  toolbar.append(tabList, addButton);
-
-  const splitControls =
-    document.createElement('div');
-
-  splitControls.className =
-    'terminal-split-controls';
-
-  function createLayoutButton(
-    label,
-    title,
-    handler
+  function element(
+    tag,
+    className,
+    text
   ) {
-    const button =
-      document.createElement('button');
+    const node =
+      document.createElement(tag);
 
-    button.type = 'button';
+    if (className) {
+      node.className = className;
+    }
 
-    button.className =
-      'terminal-layout-button';
+    if (text !== undefined) {
+      node.textContent = text;
+    }
 
-    button.textContent = label;
-    button.title = title;
+    return node;
+  }
 
-    button.setAttribute(
+  function button(
+    className,
+    text,
+    title,
+    callback
+  ) {
+    const node = element(
+      'button',
+      className,
+      text
+    );
+
+    node.type = 'button';
+    node.title = title;
+
+    node.setAttribute(
       'aria-label',
       title
     );
 
-    button.addEventListener(
+    node.addEventListener(
       'click',
-      handler
+      callback
     );
 
-    return button;
+    return node;
   }
-
-  const verticalSplitButton =
-    createLayoutButton(
-      '◫',
-      'Split side by side',
-      () => splitTerminal('vertical')
-    );
-
-  const horizontalSplitButton =
-    createLayoutButton(
-      '⬒',
-      'Split top and bottom',
-      () => splitTerminal('horizontal')
-    );
-
-  const maximizeButton =
-    createLayoutButton(
-      '⛶',
-      'Maximize or restore terminal',
-      toggleMaximize
-    );
-
-  const unsplitButton =
-    createLayoutButton(
-      '▣',
-      'Return to single terminal view',
-      () => {
-        terminalLayout.showSingle(
-          activeSessionId
-        );
-
-        applyTerminalLayout();
-      }
-    );
-
-  splitControls.append(
-    verticalSplitButton,
-    horizontalSplitButton,
-    maximizeButton,
-    unsplitButton
-  );
-
-  toolbar.appendChild(splitControls);
-
-  const viewport =
-    document.createElement('div');
-
-  viewport.className =
-    'terminal-session-viewport';
-
-  const statusBar =
-    document.createElement('div');
-
-  statusBar.className =
-    'terminal-session-status';
-
-  statusBar.setAttribute('role', 'status');
-
-  const emptyState =
-    document.createElement('div');
-
-  emptyState.className =
-    'terminal-empty-state';
-
-  const emptyTitle =
-    document.createElement('h3');
-
-  emptyTitle.textContent =
-    'No open terminals';
-
-  const emptyDescription =
-    document.createElement('p');
-
-  emptyDescription.textContent =
-    'Create a terminal to start working.';
-
-  const emptyButton =
-    document.createElement('button');
-
-  emptyButton.type = 'button';
-
-  emptyButton.className =
-    'terminal-empty-button';
-
-  emptyButton.textContent = 'New terminal';
-
-  emptyState.append(
-    emptyTitle,
-    emptyDescription,
-    emptyButton
-  );
-
-  viewport.appendChild(emptyState);
-
-  terminalPane.replaceChildren(
-    toolbar,
-    viewport,
-    statusBar
-  );
-
-  // ==========================================
-  // 3. IPC RESPONSE VALIDATION
-  // ==========================================
 
   function unwrap(response) {
     if (!response?.success) {
@@ -238,73 +126,258 @@
   }
 
   function showError(error) {
-    statusBar.textContent =
-      error?.message || String(error);
+    if (disposed) return;
 
-    statusBar.dataset.error = 'true';
+    statusError =
+      error?.message ||
+      String(error);
+
+    updateStatus();
 
     console.error(
       '[DevOrbit] Terminal operation failed:',
-      error
+      statusError
     );
   }
 
-  // ==========================================
-  // 4. WORKSPACE STATUS
-  // ==========================================
+  function clearError() {
+    statusError = null;
+  }
+
+  // Workspace elements
+
+  terminalPane.classList.add(
+    'multi-terminal-pane'
+  );
+
+  const toolbar = element(
+    'div',
+    'terminal-tab-toolbar'
+  );
+
+  const tabList = element(
+    'div',
+    'terminal-tab-list'
+  );
+
+  tabList.setAttribute(
+    'role',
+    'tablist'
+  );
+
+  tabList.setAttribute(
+    'aria-label',
+    'Terminal sessions'
+  );
+
+  const addButton = button(
+    'terminal-add-button',
+    '+',
+    'New terminal',
+    () => createSession()
+  );
+
+  const layoutControls = element(
+    'div',
+    'terminal-split-controls'
+  );
+
+  const maximizeButton = button(
+    'terminal-layout-button',
+    '⛶',
+    'Maximize terminal',
+    () => toggleMaximize(
+      activeSessionId
+    )
+  );
+
+  layoutControls.append(
+    maximizeButton
+  );
+
+  toolbar.append(
+    tabList,
+    addButton,
+    layoutControls
+  );
+
+  const viewport = element(
+    'div',
+    'terminal-session-viewport'
+  );
+
+  viewport.style.position =
+    'relative';
+
+  viewport.style.overflow =
+    'hidden';
+
+  const statusBar = element(
+    'div',
+    'terminal-session-status'
+  );
+
+  statusBar.setAttribute(
+    'role',
+    'status'
+  );
+
+  const emptyState = element(
+    'div',
+    'terminal-empty-state'
+  );
+
+  const emptyButton = button(
+    'terminal-empty-button',
+    'New terminal',
+    'Create terminal',
+    () => createSession()
+  );
+
+  emptyState.append(
+    element(
+      'h3',
+      '',
+      'No open terminals'
+    ),
+
+    element(
+      'p',
+      '',
+      'Create a terminal to start working.'
+    ),
+
+    emptyButton
+  );
+
+  const dropPreview = element(
+    'div',
+    'terminal-drop-preview'
+  );
+
+  Object.assign(
+    dropPreview.style,
+    {
+      position: 'absolute',
+      pointerEvents: 'none',
+      background:
+        'rgba(96, 165, 250, 0.18)',
+      border:
+        '1px solid #60a5fa',
+      boxSizing: 'border-box',
+      zIndex: '30'
+    }
+  );
+
+  dropPreview.hidden = true;
+
+  viewport.append(
+    emptyState,
+    dropPreview
+  );
+
+  terminalPane.replaceChildren(
+    toolbar,
+    viewport,
+    statusBar
+  );
+
+  // Workspace state
+
+  function getVisibleIds() {
+    return layout
+      .getVisibleIds()
+      .filter(id => sessions.has(id));
+  }
 
   function updateStatus() {
-    const count = sessions.size;
+    if (disposed) return;
 
     const active =
       sessions.get(activeSessionId);
 
-    const running = Array.from(
-      sessions.values()
-    ).filter(
-      session => session.status === 'running'
-    ).length;
+    const running =
+      Array.from(sessions.values())
+        .filter(
+          session =>
+            session.status === 'running'
+        ).length;
 
     const visible =
-      getVisibleSessionIds().length;
+      getVisibleIds().length;
 
-    const label =
-      count === 1
-        ? '1 terminal'
-        : `${count} terminals`;
+    statusBar.dataset.error =
+      String(Boolean(statusError));
 
-    statusBar.dataset.error = 'false';
+    statusBar.textContent =
+      statusError ||
 
-    statusBar.textContent = active
-      ? `${active.name} · ${visible} visible · ${label} · ${running} running`
-      : `${label} · ${running} running`;
+      (
+        active
 
-    emptyState.hidden = count > 0;
+          ? `${active.name} · ${visible} visible · ${sessions.size} terminals · ${running} running`
+
+          : `${sessions.size} terminals · ${running} running`
+      );
+
+    emptyState.hidden =
+      sessions.size > 0;
+
+    const busy =
+      creating || selecting;
 
     addButton.disabled =
-      creating || selecting;
+      busy ||
+      sessions.size >= MAX_TERMINALS;
 
     emptyButton.disabled =
-      creating || selecting;
+      addButton.disabled;
+
+    maximizeButton.disabled =
+      busy ||
+      !active ||
+      layout.collect().length < 2;
+
+    maximizeButton.title =
+      layout.maximizedId
+
+        ? 'Restore split terminals'
+
+        : 'Maximize active terminal';
+
+    maximizeButton.setAttribute(
+      'aria-label',
+      maximizeButton.title
+    );
+
+    maximizeButton.setAttribute(
+      'aria-pressed',
+      String(
+        Boolean(layout.maximizedId)
+      )
+    );
   }
 
-  // ==========================================
-  // 5. CREATE XTERM INSTANCE
-  // ==========================================
+  // Terminal views
 
   function createTerminalView(metadata) {
     if (
-      !metadata?.id ||
-      sessions.has(metadata.id)
+      disposed ||
+      !metadata?.id
     ) {
-      return sessions.get(metadata?.id);
+      return null;
     }
 
-    const container =
-      document.createElement('div');
+    if (sessions.has(metadata.id)) {
+      return sessions.get(
+        metadata.id
+      );
+    }
 
-    container.className =
-      'terminal-session-view';
+    const container = element(
+      'div',
+      'terminal-session-view'
+    );
 
     container.id =
       `terminal-view-${metadata.id}`;
@@ -319,80 +392,128 @@
       `terminal-tab-${metadata.id}`
     );
 
-    container.style.visibility = 'hidden';
-
-    viewport.appendChild(container);
-
-    const term = new window.Terminal({
-      cursorBlink: true,
-
-      fontSize: 13,
-
-      fontFamily:
-        'Menlo, Monaco, "Courier New", monospace',
-
-      scrollback: 5000,
-
-      convertEol: false,
-
-      allowProposedApi: false,
-
-      disableStdin:
-        metadata.status !== 'running',
-
-      theme: {
-        background: '#0f111a',
-        foreground: '#c0caf5',
-        cursor: '#7aa2f7',
-        selectionBackground: '#364a82'
+    Object.assign(
+      container.style,
+      {
+        position: 'absolute',
+        width: '100%',
+        height: '100%',
+        visibility: 'hidden'
       }
-    });
+    );
 
-    const fitAddon =
-      new window.FitAddon.FitAddon();
+    viewport.append(container);
 
-    term.loadAddon(fitAddon);
+    let term;
+    let fitAddon;
 
-    term.open(container);
+    try {
+      term = new window.Terminal({
+        cursorBlink: true,
+
+        fontSize: 13,
+
+        fontFamily:
+          'Menlo, Monaco, Consolas, "Courier New", monospace',
+
+        scrollback: 5000,
+
+        convertEol: false,
+
+        allowProposedApi: false,
+
+        disableStdin:
+          metadata.status !== 'running',
+
+        theme: {
+          background: '#0f111a',
+          foreground: '#c0caf5',
+          cursor: '#7aa2f7',
+          selectionBackground:
+            '#364a82'
+        }
+      });
+
+      fitAddon =
+        new window.FitAddon.FitAddon();
+
+      term.loadAddon(fitAddon);
+
+      term.open(container);
+
+    } catch (error) {
+      term?.dispose();
+      container.remove();
+      throw error;
+    }
 
     container.hidden = true;
-
     container.style.visibility = '';
 
     const session = {
       ...metadata,
 
       term,
-
       fitAddon,
-
       container,
 
-      lastCols: 0,
-
-      lastRows: 0,
+      color: '',
 
       closing: false,
+
+      lastCols: 0,
+      lastRows: 0,
 
       inputSubscription: null
     };
 
-    sessions.set(session.id, session);
+    sessions.set(
+      session.id,
+      session
+    );
 
-    // Synchronize the active terminal when
-    // the user interacts with a split pane.
+    tabOrder.push(session.id);
+
+    layout.add(
+      session.id,
+      false
+    );
+
+    session.inputSubscription =
+      term.onData(data => {
+        if (
+          disposed ||
+          session.closing ||
+          session.status !== 'running'
+        ) {
+          return;
+        }
+
+        try {
+          bridge.sendInput(
+            session.id,
+            data
+          );
+
+        } catch (error) {
+          showError(error);
+        }
+      });
 
     function activateFromPane() {
       if (
         disposed ||
         session.closing ||
-        session.container.hidden ||
+        container.hidden ||
         activeSessionId === session.id
       ) {
         return;
       }
 
-      selectSession(session.id, false);
+      selectSession(
+        session.id,
+        false
+      );
     }
 
     container.addEventListener(
@@ -405,251 +526,783 @@
       activateFromPane
     );
 
-    // Route input exclusively by session ID.
+    container.addEventListener(
+      'dragover',
 
-    session.inputSubscription =
-      term.onData(data => {
-        if (
-          disposed ||
-          session.closing ||
-          session.status !== 'running'
-        ) {
-          return;
-        }
+      event => handlePaneDragOver(
+        event,
+        session.id
+      )
+    );
 
-        // Preserve large pasted inputs while
-        // respecting the backend IPC limit.
+    container.addEventListener(
+      'drop',
 
-        let chunk = '';
+      event => handlePaneDrop(
+        event,
+        session.id
+      )
+    );
 
-        for (const character of data) {
-          if (
-            chunk.length +
-            character.length > 10000
-          ) {
-            bridge.sendInput(
-              session.id,
-              chunk
-            );
+    const buffered =
+      pendingOutput.get(session.id);
 
-            chunk = '';
-          }
+    if (buffered) {
+      term.write(buffered);
 
-          chunk += character;
-        }
+      pendingOutput.delete(
+        session.id
+      );
+    }
 
-        if (chunk) {
-          bridge.sendInput(
-            session.id,
-            chunk
-          );
-        }
-      });
-
-    renderTabs();
-
-    updateStatus();
+    createTab(session);
 
     return session;
   }
 
-  // ==========================================
-  // 6. TERMINAL TAB RENDERING
-  // ==========================================
+  // Stable terminal tabs
 
-  function renderTabs() {
-    tabList.replaceChildren();
+  function createTab(session) {
+    if (tabs.has(session.id)) {
+      return;
+    }
 
-    for (const session of sessions.values()) {
+    const tab = element(
+      'div',
+      'terminal-tab'
+    );
+
+    tab.dataset.sessionId =
+      session.id;
+
+    tab.draggable = true;
+
+    const selectButton = button(
+      'terminal-tab-select',
+      '',
+      session.name,
+
+      () => selectSession(
+        session.id
+      )
+    );
+
+    selectButton.id =
+      `terminal-tab-${session.id}`;
+
+    selectButton.setAttribute(
+      'role',
+      'tab'
+    );
+
+    selectButton.setAttribute(
+      'aria-controls',
+      session.container.id
+    );
+
+    const icon = element(
+      'span',
+      'terminal-tab-icon',
+      '>_'
+    );
+
+    icon.setAttribute(
+      'aria-hidden',
+      'true'
+    );
+
+    const name = element(
+      'span',
+      'terminal-tab-name',
+      session.name
+    );
+
+    selectButton.append(
+      icon,
+      name
+    );
+
+    const closeButton = button(
+      'terminal-tab-close',
+      '×',
+      `Close ${session.name}`,
+
+      event => {
+        event.stopPropagation();
+
+        closeSession(session.id);
+      }
+    );
+
+    selectButton.addEventListener(
+      'dblclick',
+
+      event => {
+        event.preventDefault();
+
+        renameSession(session.id);
+      }
+    );
+
+    selectButton.addEventListener(
+      'keydown',
+
+      event => {
+        if (event.key === 'F2') {
+          event.preventDefault();
+
+          renameSession(session.id);
+        }
+      }
+    );
+
+    tab.addEventListener(
+      'contextmenu',
+
+      event => {
+        event.preventDefault();
+
+        openContextMenu(
+          session.id,
+          event.clientX,
+          event.clientY
+        );
+      }
+    );
+
+    tab.addEventListener(
+      'dragstart',
+
+      event => {
+        if (
+          session.closing ||
+          creating ||
+          selecting ||
+          renamingId ||
+          event.target.closest(
+            'input, .terminal-tab-close'
+          )
+        ) {
+          event.preventDefault();
+          return;
+        }
+
+        draggedId = session.id;
+
+        event.dataTransfer.effectAllowed =
+          'move';
+
+        event.dataTransfer.setData(
+          'text/plain',
+          session.id
+        );
+
+        tab.classList.add(
+          'is-dragging'
+        );
+
+        closeContextMenu();
+      }
+    );
+
+    tab.addEventListener(
+      'dragend',
+      clearDragState
+    );
+
+    tab.addEventListener(
+      'dragover',
+
+      event => {
+        if (
+          !draggedId ||
+          draggedId === session.id
+        ) {
+          return;
+        }
+
+        event.preventDefault();
+
+        event.dataTransfer.dropEffect =
+          'move';
+
+        dropPreview.hidden = true;
+
+        clearTabDropMarkers();
+
+        const bounds =
+          tab.getBoundingClientRect();
+
+        const before =
+          event.clientX <
+          bounds.left +
+            bounds.width / 2;
+
+        tab.classList.add(
+          before
+            ? 'drop-before'
+            : 'drop-after'
+        );
+      }
+    );
+
+    tab.addEventListener(
+      'dragleave',
+
+      event => {
+        if (
+          !tab.contains(
+            event.relatedTarget
+          )
+        ) {
+          tab.classList.remove(
+            'drop-before',
+            'drop-after'
+          );
+        }
+      }
+    );
+
+    tab.addEventListener(
+      'drop',
+
+      event => {
+        event.preventDefault();
+
+        const sourceId = draggedId;
+
+        const bounds =
+          tab.getBoundingClientRect();
+
+        const before =
+          event.clientX <
+          bounds.left +
+            bounds.width / 2;
+
+        clearDragState();
+
+        if (
+          sourceId &&
+          sourceId !== session.id
+        ) {
+          reorderTab(
+            sourceId,
+            session.id,
+            before
+          );
+        }
+      }
+    );
+
+    tab.append(
+      selectButton,
+      closeButton
+    );
+
+    tabs.set(
+      session.id,
+
+      {
+        tab,
+        selectButton,
+        closeButton,
+        name
+      }
+    );
+
+    tabList.append(tab);
+  }
+
+  function updateTabs() {
+    for (const id of tabOrder) {
+      const session =
+        sessions.get(id);
+
+      const view = tabs.get(id);
+
+      if (!session || !view) {
+        continue;
+      }
+
       const active =
-        session.id === activeSessionId;
+        id === activeSessionId;
 
-      const tab =
-        document.createElement('div');
+      const visible =
+        getVisibleIds().includes(id);
 
-      tab.className = 'terminal-tab';
-
-      tab.classList.toggle(
+      view.tab.classList.toggle(
         'is-active',
         active
       );
 
-      tab.classList.toggle(
+      view.tab.classList.toggle(
+        'is-visible',
+        visible
+      );
+
+      view.tab.classList.toggle(
         'is-exited',
         session.status === 'exited'
       );
 
-      tab.classList.toggle(
+      view.tab.classList.toggle(
         'is-closing',
         session.closing
       );
 
-      const selectButton =
-        document.createElement('button');
+      view.tab.draggable =
+        !session.closing &&
+        renamingId !== id;
 
-      selectButton.type = 'button';
+      view.selectButton.disabled =
+        session.closing;
 
-      selectButton.className =
-        'terminal-tab-select';
+      view.closeButton.disabled =
+        session.closing;
 
-      selectButton.id =
-        `terminal-tab-${session.id}`;
+      view.selectButton.tabIndex =
+        active ? 0 : -1;
 
-      selectButton.setAttribute(
-        'role',
-        'tab'
-      );
-
-      selectButton.setAttribute(
+      view.selectButton.setAttribute(
         'aria-selected',
         String(active)
       );
 
-      selectButton.setAttribute(
-        'aria-controls',
-        session.container.id
-      );
-
-      selectButton.tabIndex =
-        active ? 0 : -1;
-
-      selectButton.disabled =
-        session.closing;
-
-      selectButton.title =
+      view.selectButton.title =
         `${session.name} — ${session.status}`;
 
-      const icon =
-        document.createElement('span');
-
-      icon.className =
-        'terminal-tab-icon';
-
-      icon.textContent = '>_';
-
-      icon.setAttribute(
-        'aria-hidden',
-        'true'
-      );
-
-      const name =
-        document.createElement('span');
-
-      name.className =
-        'terminal-tab-name';
-
-      name.textContent = session.name;
-
-      selectButton.append(icon, name);
-
-      selectButton.addEventListener(
-        'click',
-        () => {
-          // Avoid rebuilding an active tab
-          // so double-click renaming works.
-
-          if (
-            session.id === activeSessionId
-          ) {
-            return;
-          }
-
-          selectSession(session.id);
-        }
-      );
-
-      selectButton.addEventListener(
-        'dblclick',
-        event => {
-          event.preventDefault();
-          event.stopPropagation();
-
-          renameSession(session.id);
-        }
-      );
-
-      selectButton.addEventListener(
-        'keydown',
-        event => {
-          if (event.key === 'F2') {
-            event.preventDefault();
-
-            renameSession(session.id);
-          }
-        }
-      );
-
-      const closeButton =
-        document.createElement('button');
-
-      closeButton.type = 'button';
-
-      closeButton.className =
-        'terminal-tab-close';
-
-      closeButton.textContent = '×';
-
-      closeButton.title =
+      view.closeButton.title =
         `Close ${session.name}`;
 
-      closeButton.setAttribute(
+      view.closeButton.setAttribute(
         'aria-label',
         `Close ${session.name}`
       );
 
-      closeButton.disabled =
-        session.closing;
+      view.name.textContent =
+        session.name;
 
-      closeButton.addEventListener(
-        'click',
-        () => closeSession(session.id)
-      );
-
-      tab.append(
-        selectButton,
-        closeButton
-      );
-
-      tabList.appendChild(tab);
+      view.name.style.color =
+        session.color || '';
     }
   }
 
-  // ==========================================
-  // RECURSIVE TERMINAL LAYOUT ENGINE
-  // ==========================================
+  function reorderTab(
+    sourceId,
+    targetId,
+    before
+  ) {
+    if (
+      sourceId === targetId ||
+      !sessions.has(sourceId) ||
+      !sessions.has(targetId)
+    ) {
+      return false;
+    }
 
-  function getVisibleSessionIds() {
-    return terminalLayout
-      .getVisibleIds()
-      .filter(id => sessions.has(id));
+    const sourceIndex =
+      tabOrder.indexOf(sourceId);
+
+    if (sourceIndex < 0) {
+      return false;
+    }
+
+    tabOrder.splice(
+      sourceIndex,
+      1
+    );
+
+    const targetIndex =
+      tabOrder.indexOf(targetId);
+
+    tabOrder.splice(
+      targetIndex +
+        (before ? 0 : 1),
+
+      0,
+      sourceId
+    );
+
+    for (const id of tabOrder) {
+      const view = tabs.get(id);
+
+      if (view) {
+        tabList.append(view.tab);
+      }
+    }
+
+    return true;
   }
 
-  function positionElement(element, rect) {
-    Object.assign(element.style, {
-      position: 'absolute',
+  // Drag-and-drop pane layout
 
-      inset: 'auto',
-
-      left: `${rect.x}px`,
-
-      top: `${rect.y}px`,
-
-      width: `${rect.width}px`,
-
-      height: `${rect.height}px`
-    });
+  function clearTabDropMarkers() {
+    for (const view of tabs.values()) {
+      view.tab.classList.remove(
+        'drop-before',
+        'drop-after'
+      );
+    }
   }
 
-  // ==========================================
-  // DYNAMIC SPLIT DIVIDERS
-  // ==========================================
+  function clearDragState() {
+    draggedId = null;
 
-  function createSplitDivider(id) {
-    const divider =
-      document.createElement('div');
+    dropPreview.hidden = true;
 
-    divider.className =
-      'terminal-nested-divider';
+    clearTabDropMarkers();
+
+    for (const view of tabs.values()) {
+      view.tab.classList.remove(
+        'is-dragging'
+      );
+    }
+  }
+
+  function getDropSide(
+    event,
+    container
+  ) {
+    const bounds =
+      container.getBoundingClientRect();
+
+    if (
+      bounds.width <= 0 ||
+      bounds.height <= 0
+    ) {
+      return null;
+    }
+
+    const x =
+      (
+        event.clientX -
+        bounds.left
+      ) / bounds.width;
+
+    const y =
+      (
+        event.clientY -
+        bounds.top
+      ) / bounds.height;
+
+    if (
+      x < 0 ||
+      x > 1 ||
+      y < 0 ||
+      y > 1
+    ) {
+      return null;
+    }
+
+    const distances = [
+      ['left', x],
+      ['right', 1 - x],
+      ['top', y],
+      ['bottom', 1 - y]
+    ];
+
+    distances.sort(
+      (a, b) => a[1] - b[1]
+    );
+
+    // The central area is not a split
+    // target, preventing accidental splits.
+
+    return distances[0][1] <= 0.3
+
+      ? distances[0][0]
+
+      : null;
+  }
+
+  function canMovePane(
+    sourceId,
+    targetId,
+    side
+  ) {
+    const source =
+      sessions.get(sourceId);
+
+    const target =
+      sessions.get(targetId);
+
+    if (
+      !source ||
+      !target ||
+      source.closing ||
+      target.closing ||
+      sourceId === targetId ||
+      !side ||
+      creating ||
+      selecting ||
+      layout.maximizedId
+    ) {
+      return false;
+    }
+
+    const targetGroup =
+      layout.findGroup(targetId);
+
+    if (!targetGroup) {
+      return false;
+    }
+
+    const targetIds =
+      layout.collect(
+        targetGroup.root
+      );
+
+    if (
+      !targetIds.includes(sourceId) &&
+      targetIds.length >=
+        MAX_VISIBLE_TERMINALS
+    ) {
+      return false;
+    }
+
+    const bounds =
+      target.container
+        .getBoundingClientRect();
+
+    const vertical =
+      side === 'left' ||
+      side === 'right';
+
+    return vertical
+
+      ? bounds.width >=
+          MIN_PANE_WIDTH * 2 +
+          DIVIDER_SIZE &&
+        bounds.height >=
+          MIN_PANE_HEIGHT
+
+      : bounds.height >=
+          MIN_PANE_HEIGHT * 2 +
+          DIVIDER_SIZE &&
+        bounds.width >=
+          MIN_PANE_WIDTH;
+  }
+
+  function showDropPreview(
+    target,
+    side
+  ) {
+    const bounds =
+      target.container
+        .getBoundingClientRect();
+
+    const workspaceBounds =
+      viewport.getBoundingClientRect();
+
+    const rect = {
+      x:
+        bounds.left -
+        workspaceBounds.left,
+
+      y:
+        bounds.top -
+        workspaceBounds.top,
+
+      width: bounds.width,
+      height: bounds.height
+    };
+
+    if (
+      side === 'left' ||
+      side === 'right'
+    ) {
+      rect.width /= 2;
+
+      if (side === 'right') {
+        rect.x += rect.width;
+      }
+
+    } else {
+      rect.height /= 2;
+
+      if (side === 'bottom') {
+        rect.y += rect.height;
+      }
+    }
+
+    positionElement(
+      dropPreview,
+      rect
+    );
+
+    dropPreview.hidden = false;
+  }
+
+  function handlePaneDragOver(
+    event,
+    targetId
+  ) {
+    if (!draggedId) {
+      return;
+    }
+
+    const target =
+      sessions.get(targetId);
+
+    if (!target) {
+      return;
+    }
+
+    const side = getDropSide(
+      event,
+      target.container
+    );
+
+    if (
+      !canMovePane(
+        draggedId,
+        targetId,
+        side
+      )
+    ) {
+      dropPreview.hidden = true;
+      return;
+    }
+
+    event.preventDefault();
+
+    event.dataTransfer.dropEffect =
+      'move';
+
+    clearTabDropMarkers();
+
+    showDropPreview(
+      target,
+      side
+    );
+  }
+
+  async function handlePaneDrop(
+    event,
+    targetId
+  ) {
+    if (!draggedId) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const sourceId = draggedId;
+
+    const target =
+      sessions.get(targetId);
+
+    const side = target
+
+      ? getDropSide(
+          event,
+          target.container
+        )
+
+      : null;
+
+    clearDragState();
+
+    if (
+      !canMovePane(
+        sourceId,
+        targetId,
+        side
+      )
+    ) {
+      return;
+    }
+
+    if (
+      layout.move(
+        sourceId,
+        targetId,
+        side
+      )
+    ) {
+      applyLayout();
+
+      await selectSession(
+        sourceId
+      );
+    }
+  }
+
+  viewport.addEventListener(
+    'dragleave',
+
+    event => {
+      if (
+        !viewport.contains(
+          event.relatedTarget
+        )
+      ) {
+        dropPreview.hidden = true;
+      }
+    }
+  );
+
+  // Recursive geometry
+
+  function positionElement(
+    node,
+    rect
+  ) {
+    Object.assign(
+      node.style,
+
+      {
+        position: 'absolute',
+        inset: 'auto',
+
+        left: `${rect.x}px`,
+        top: `${rect.y}px`,
+
+        width: `${rect.width}px`,
+        height: `${rect.height}px`
+      }
+    );
+  }
+
+  function setDividerRatio(
+    divider,
+    ratio
+  ) {
+    const geometry =
+      divider.geometry;
+
+    if (
+      !geometry ||
+      geometry.constrained ||
+      geometry.available <= 0
+    ) {
+      return;
+    }
+
+    const bounded = Math.max(
+      geometry.minRatio,
+
+      Math.min(
+        ratio,
+        geometry.maxRatio
+      )
+    );
+
+    layout.setRatio(
+      geometry.id,
+      bounded
+    );
+
+    renderGeometry();
+
+    scheduleResize();
+  }
+
+  function createDivider(id) {
+    const divider = element(
+      'div',
+      'terminal-nested-divider'
+    );
 
     divider.tabIndex = 0;
 
@@ -663,21 +1316,27 @@
       'Resize terminal split'
     );
 
+    divider.style.touchAction =
+      'none';
+
     let pointerId = null;
 
     divider.addEventListener(
       'pointerdown',
+
       event => {
         if (
           event.button !== 0 ||
-          pointerId !== null
+          pointerId !== null ||
+          divider.geometry?.constrained
         ) {
           return;
         }
 
         event.preventDefault();
 
-        pointerId = event.pointerId;
+        pointerId =
+          event.pointerId;
 
         divider.setPointerCapture(
           pointerId
@@ -691,49 +1350,66 @@
 
     divider.addEventListener(
       'pointermove',
+
       event => {
         if (
-          pointerId !== event.pointerId
+          event.pointerId !==
+          pointerId
         ) {
           return;
         }
 
-        const rect = divider.geometry;
+        const geometry =
+          divider.geometry;
 
-        if (!rect || rect.available <= 0) {
+        if (
+          !geometry ||
+          geometry.available <= 0
+        ) {
           return;
         }
 
         const bounds =
-          viewport.getBoundingClientRect();
+          viewport
+            .getBoundingClientRect();
 
         const vertical =
-          rect.direction === 'vertical';
+          geometry.direction ===
+          'vertical';
 
         const position = vertical
-          ? event.clientX - bounds.left
-          : event.clientY - bounds.top;
 
-        const ratio = (
-          position -
-          rect.origin -
-          DIVIDER_SIZE / 2
-        ) / rect.available;
+          ? event.clientX -
+              bounds.left
 
-        terminalLayout.setRatio(
-          id,
+          : event.clientY -
+              bounds.top;
+
+        const thickness = vertical
+
+          ? geometry.width
+
+          : geometry.height;
+
+        const ratio =
+          (
+            position -
+            geometry.origin -
+            thickness / 2
+          ) /
+          geometry.available;
+
+        setDividerRatio(
+          divider,
           ratio
         );
-
-        renderTerminalGeometry();
-
-        scheduleTerminalResize();
       }
     );
 
     function finishResize(event) {
       if (
-        pointerId !== event.pointerId
+        event.pointerId !==
+        pointerId
       ) {
         return;
       }
@@ -754,7 +1430,7 @@
         );
       }
 
-      scheduleTerminalResize();
+      scheduleResize();
     }
 
     divider.addEventListener(
@@ -774,35 +1450,38 @@
 
     divider.addEventListener(
       'dblclick',
-      () => {
-        terminalLayout.setRatio(
-          id,
-          0.5
-        );
 
-        renderTerminalGeometry();
-
-        scheduleTerminalResize();
-      }
+      () => setDividerRatio(
+        divider,
+        0.5
+      )
     );
 
     divider.addEventListener(
       'keydown',
-      event => {
-        const branch =
-          terminalLayout.findBranch(id);
 
-        if (!branch) return;
+      event => {
+        const geometry =
+          divider.geometry;
+
+        if (!geometry) {
+          return;
+        }
 
         const vertical =
-          branch.direction === 'vertical';
+          geometry.direction ===
+          'vertical';
 
         const decrease = vertical
+
           ? 'ArrowLeft'
+
           : 'ArrowUp';
 
         const increase = vertical
+
           ? 'ArrowRight'
+
           : 'ArrowDown';
 
         if (
@@ -815,61 +1494,69 @@
         event.preventDefault();
 
         const step =
-          event.shiftKey ? 0.1 : 0.025;
+          event.shiftKey
+            ? 0.1
+            : 0.025;
 
-        terminalLayout.setRatio(
-          id,
-          branch.ratio + (
-            event.key === decrease
-              ? -step
-              : step
-          )
+        setDividerRatio(
+          divider,
+
+          geometry.ratio +
+
+            (
+              event.key === decrease
+
+                ? -step
+
+                : step
+            )
         );
-
-        renderTerminalGeometry();
-
-        scheduleTerminalResize();
       }
     );
 
-    viewport.appendChild(divider);
+    viewport.append(divider);
 
-    splitDividers.set(id, divider);
+    dividers.set(
+      id,
+      divider
+    );
 
     return divider;
   }
 
-  // ==========================================
-  // RECURSIVE GEOMETRY RENDERING
-  // ==========================================
-
-  function renderTerminalGeometry() {
+  function renderGeometry() {
     if (disposed) return;
 
     const geometry =
-      terminalLayout.getRectangles(
+      layout.getRectangles(
         viewport.clientWidth,
         viewport.clientHeight,
         DIVIDER_SIZE
       );
 
-    const visibleIds = new Set(
-      geometry.panes
-        .map(pane => pane.id)
-        .filter(id => sessions.has(id))
+    const visible = new Set(
+      geometry.panes.map(
+        pane => pane.id
+      )
     );
 
     viewport.classList.toggle(
       'is-split',
-      visibleIds.size > 1
+      visible.size > 1
+    );
+
+    viewport.classList.toggle(
+      'is-constrained',
+      geometry.constrained
     );
 
     for (const session of sessions.values()) {
       session.container.hidden =
-        !visibleIds.has(session.id);
+        !visible.has(session.id);
 
       session.container.classList.toggle(
         'is-focused-terminal',
+
         session.id === activeSessionId
       );
     }
@@ -878,37 +1565,37 @@
       const session =
         sessions.get(pane.id);
 
-      if (!session) continue;
-
-      positionElement(
-        session.container,
-        pane
-      );
+      if (session) {
+        positionElement(
+          session.container,
+          pane
+        );
+      }
     }
 
     const dividerIds = new Set(
       geometry.dividers.map(
-        divider => divider.id
+        item => item.id
       )
     );
 
-    // Remove dividers belonging to branches
-    // that no longer exist.
-
     for (
-      const [id, divider] of splitDividers
+      const [id, divider]
+      of dividers
     ) {
       if (!dividerIds.has(id)) {
         divider.remove();
 
-        splitDividers.delete(id);
+        dividers.delete(id);
       }
     }
 
-    for (const rect of geometry.dividers) {
+    for (
+      const rect of geometry.dividers
+    ) {
       const divider =
-        splitDividers.get(rect.id) ||
-        createSplitDivider(rect.id);
+        dividers.get(rect.id) ||
+        createDivider(rect.id);
 
       divider.geometry = rect;
 
@@ -922,650 +1609,130 @@
 
       divider.setAttribute(
         'aria-valuemin',
-        '20'
+
+        String(
+          Math.round(
+            rect.minRatio * 100
+          )
+        )
       );
 
       divider.setAttribute(
         'aria-valuemax',
-        '80'
-      );
 
-      const branch =
-        terminalLayout.findBranch(rect.id);
-
-      if (branch) {
-        divider.setAttribute(
-          'aria-valuenow',
-          String(
-            Math.round(branch.ratio * 100)
+        String(
+          Math.round(
+            rect.maxRatio * 100
           )
-        );
-      }
+        )
+      );
 
-      positionElement(divider, rect);
+      divider.setAttribute(
+        'aria-valuenow',
+
+        String(
+          Math.round(
+            rect.ratio * 100
+          )
+        )
+      );
+
+      divider.setAttribute(
+        'aria-disabled',
+
+        String(
+          rect.constrained
+        )
+      );
+
+      positionElement(
+        divider,
+        rect
+      );
     }
   }
 
-  // ==========================================
-  // LAYOUT CONTROL AVAILABILITY
-  // ==========================================
+  // Terminal resize synchronization
 
-  function updateLayoutControls() {
-    const count =
-      terminalLayout.collect().length;
-
-    const active =
-      sessions.get(activeSessionId);
-
-    const cannotSplit =
-      disposed ||
-      creating ||
-      selecting ||
-      !active ||
-      active.closing ||
-      Boolean(terminalLayout.maximizedId) ||
-      count >= MAX_VISIBLE_TERMINALS;
-
-    verticalSplitButton.disabled =
-      cannotSplit;
-
-    horizontalSplitButton.disabled =
-      cannotSplit;
-
-    maximizeButton.disabled =
-      disposed ||
-      creating ||
-      selecting ||
-      count < 2;
-
-    unsplitButton.disabled =
-      disposed ||
-      creating ||
-      selecting ||
-      count < 2;
-
-    maximizeButton.title =
-      terminalLayout.maximizedId
-        ? 'Restore split terminals'
-        : 'Maximize active terminal';
-
-    maximizeButton.setAttribute(
-      'aria-label',
-      maximizeButton.title
-    );
-
-    maximizeButton.setAttribute(
-      'aria-pressed',
-      String(
-        Boolean(terminalLayout.maximizedId)
-      )
-    );
-  }
-
-  function applyTerminalLayout() {
-    if (disposed) return;
-
-    renderTerminalGeometry();
-
-    renderTabs();
-
-    updateStatus();
-
-    updateLayoutControls();
-
-    scheduleTerminalResize();
-  }
-
-  // ==========================================
-  // SPLIT ACTIVE TERMINAL
-  // ==========================================
-
-  async function splitTerminal(direction) {
+  function scheduleResize() {
     if (
       disposed ||
-      creating ||
-      selecting ||
-      terminalLayout.maximizedId ||
-      !sessions.has(activeSessionId) ||
-      sessions.get(activeSessionId).closing ||
-      terminalLayout.collect().length >=
-        MAX_VISIBLE_TERMINALS
+      resizeFrame !== null
     ) {
       return;
-    }
-
-    const geometry =
-      terminalLayout.getRectangles(
-        viewport.clientWidth,
-        viewport.clientHeight,
-        DIVIDER_SIZE
-      );
-
-    const pane = geometry.panes.find(
-      item => item.id === activeSessionId
-    );
-
-    if (!pane) return;
-
-    const enoughSpace =
-      direction === 'vertical'
-        ? pane.width >=
-          MIN_PANE_WIDTH * 2 + DIVIDER_SIZE
-        : pane.height >=
-          MIN_PANE_HEIGHT * 2 + DIVIDER_SIZE;
-
-    if (!enoughSpace) {
-      showError(
-        'Not enough space to split this terminal.'
-      );
-
-      return;
-    }
-
-    pendingSplit = {
-      sourceId: activeSessionId,
-
-      direction
-    };
-
-    try {
-      await createSession();
-    } finally {
-      pendingSplit = null;
-
-      updateLayoutControls();
-    }
-  }
-
-  // ==========================================
-  // MAXIMIZE AND RESTORE
-  // ==========================================
-
-  function toggleMaximize() {
-    if (
-      disposed ||
-      creating ||
-      selecting ||
-      !terminalLayout.toggleMaximize(
-        activeSessionId
-      )
-    ) {
-      return;
-    }
-
-    applyTerminalLayout();
-
-    const active =
-      sessions.get(activeSessionId);
-
-    requestAnimationFrame(() => {
-      if (
-        !disposed &&
-        active &&
-        activeSessionId === active.id
-      ) {
-        active.term.focus();
-      }
-    });
-  }
-
-  // ==========================================
-  // 7. ACTIVATE TERMINAL VIEW
-  // ==========================================
-
-  function activateView(
-    sessionId,
-    focus = false
-  ) {
-    if (disposed) return;
-
-    activeSessionId =
-      sessions.has(sessionId)
-        ? sessionId
-        : null;
-
-    if (
-      !terminalLayout.contains(
-        activeSessionId
-      )
-    ) {
-      terminalLayout.showSingle(
-        activeSessionId
-      );
-    } else if (
-      terminalLayout.maximizedId
-    ) {
-      terminalLayout.maximizedId =
-        activeSessionId;
-    }
-
-    applyTerminalLayout();
-
-    const active =
-      sessions.get(activeSessionId);
-
-    if (focus && active) {
-      requestAnimationFrame(() => {
-        if (
-          !disposed &&
-          activeSessionId === active.id &&
-          !active.container.hidden
-        ) {
-          active.term.focus();
-        }
-      });
-    }
-  }
-
-  // ==========================================
-  // 8. CREATE NEW TERMINAL
-  // ==========================================
-
-  async function createSession() {
-    if (
-      creating ||
-      selecting ||
-      disposed
-    ) {
-      return;
-    }
-
-    creating = true;
-
-    updateStatus();
-
-    updateLayoutControls();
-
-    try {
-      const metadata = unwrap(
-        await bridge.createSession()
-      );
-
-      if (disposed) return;
-
-      createTerminalView(metadata);
-
-      if (
-        pendingSplit &&
-        sessions.has(pendingSplit.sourceId)
-      ) {
-        const inserted =
-          terminalLayout.split(
-            pendingSplit.sourceId,
-
-            metadata.id,
-
-            pendingSplit.direction
-          );
-
-        if (!inserted) {
-          terminalLayout.showSingle(
-            metadata.id
-          );
-        }
-      } else {
-        terminalLayout.showSingle(
-          metadata.id
-        );
-      }
-
-      activateView(
-        metadata.id,
-        true
-      );
-    } catch (error) {
-      showError(error);
-    } finally {
-      creating = false;
-
-      addButton.disabled = false;
-
-      emptyButton.disabled = false;
-
-      updateLayoutControls();
-    }
-  }
-
-  // ==========================================
-  // 9. SWITCH TERMINAL SESSION
-  // ==========================================
-
-  async function selectSession(
-    id,
-    focus = true
-  ) {
-    if (
-      disposed ||
-      creating ||
-      selecting ||
-      !sessions.has(id) ||
-      sessions.get(id).closing
-    ) {
-      return;
-    }
-
-    if (id === activeSessionId) {
-      if (focus) {
-        sessions.get(id).term.focus();
-      }
-
-      return;
-    }
-
-    selecting = true;
-
-    updateLayoutControls();
-
-    addButton.disabled = true;
-
-    emptyButton.disabled = true;
-
-    try {
-      unwrap(
-        await bridge.selectSession(id)
-      );
-
-      if (disposed) return;
-
-      activateView(id, focus);
-    } catch (error) {
-      showError(error);
-    } finally {
-      selecting = false;
-
-      addButton.disabled = creating;
-
-      emptyButton.disabled = creating;
-
-      updateLayoutControls();
-    }
-  }
-
-  // ==========================================
-  // 10. RENAME TERMINAL SESSION
-  // ==========================================
-
-  function renameSession(id) {
-    const session = sessions.get(id);
-
-    if (
-      !session ||
-      session.closing ||
-      disposed
-    ) {
-      return;
-    }
-
-    const tabButton =
-      document.getElementById(
-        `terminal-tab-${id}`
-      );
-
-    if (!tabButton || tabButton.hidden) {
-      return;
-    }
-
-    const input =
-      document.createElement('input');
-
-    input.type = 'text';
-
-    input.className =
-      'terminal-rename-input';
-
-    input.value = session.name;
-
-    input.maxLength = 80;
-
-    input.autocomplete = 'off';
-
-    input.spellcheck = false;
-
-    input.setAttribute(
-      'aria-label',
-      'Terminal name'
-    );
-
-    tabButton.hidden = true;
-
-    tabButton.after(input);
-
-    let finished = false;
-
-    async function finish(save) {
-      if (finished) return;
-
-      finished = true;
-
-      const name = input.value.trim();
-
-      input.remove();
-
-      tabButton.hidden = false;
-
-      if (
-        save &&
-        name &&
-        name !== session.name
-      ) {
-        try {
-          const metadata = unwrap(
-            await bridge.renameSession(
-              id,
-              name
-            )
-          );
-
-          session.name = metadata.name;
-        } catch (error) {
-          renderTabs();
-
-          showError(error);
-
-          return;
-        }
-      }
-
-      renderTabs();
-
-      updateStatus();
-
-      const updatedButton =
-        document.getElementById(
-          `terminal-tab-${id}`
-        );
-
-      updatedButton?.focus();
-    }
-
-    input.addEventListener(
-      'keydown',
-      event => {
-        event.stopPropagation();
-
-        if (event.isComposing) return;
-
-        if (event.key === 'Enter') {
-          event.preventDefault();
-
-          finish(true);
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-
-          finish(false);
-        }
-      }
-    );
-
-    input.addEventListener(
-      'click',
-      event => event.stopPropagation()
-    );
-
-    input.addEventListener(
-      'dblclick',
-      event => event.stopPropagation()
-    );
-
-    input.addEventListener(
-      'blur',
-      () => finish(true)
-    );
-
-    requestAnimationFrame(() => {
-      if (!finished && input.isConnected) {
-        input.focus();
-
-        input.select();
-      }
-    });
-  }
-
-  // ==========================================
-  // 11. REMOVE TERMINAL VIEW
-  // ==========================================
-
-  function removeTerminalView(id) {
-    const session = sessions.get(id);
-
-    if (!session) return;
-
-    session.inputSubscription?.dispose();
-
-    session.term.dispose();
-
-    session.container.remove();
-
-    sessions.delete(id);
-
-    terminalLayout.remove(id);
-
-    if (activeSessionId === id) {
-      activeSessionId = null;
-    }
-  }
-
-  // ==========================================
-  // 12. CLOSE TERMINAL SESSION
-  // ==========================================
-
-  async function closeSession(id) {
-    const session = sessions.get(id);
-
-    if (
-      !session ||
-      session.closing ||
-      disposed ||
-      creating ||
-      selecting
-    ) {
-      return;
-    }
-
-    // Closing a running terminal may stop
-    // servers, builds or other shell jobs.
-
-    if (session.status === 'running') {
-      const confirmed = window.confirm(
-        `Close ${session.name}?\n\nRunning commands in this terminal may be terminated.`
-      );
-
-      if (!confirmed) return;
-    }
-
-    session.closing = true;
-
-    session.status = 'closing';
-
-    session.term.options.disableStdin =
-      true;
-
-    renderTabs();
-
-    updateStatus();
-
-    updateLayoutControls();
-
-    try {
-      unwrap(
-        await bridge.closeSession(id)
-      );
-
-      // The backend's onClosed event performs
-      // the final removal and selection.
-    } catch (error) {
-      if (sessions.has(id)) {
-        session.closing = false;
-
-        session.status = 'close-failed';
-
-        session.term.options.disableStdin =
-          true;
-      }
-
-      renderTabs();
-
-      updateStatus();
-
-      updateLayoutControls();
-
-      showError(error);
-    }
-  }
-
-  // ==========================================
-  // 13. TERMINAL RESIZE MANAGEMENT
-  // ==========================================
-
-  function scheduleTerminalResize() {
-    if (disposed) return;
-
-    if (resizeFrame !== null) {
-      cancelAnimationFrame(resizeFrame);
     }
 
     resizeFrame =
       requestAnimationFrame(() => {
         resizeFrame = null;
 
-        renderTerminalGeometry();
+        renderGeometry();
 
         for (
-          const id of getVisibleSessionIds()
+          const id of getVisibleIds()
         ) {
-          const session = sessions.get(id);
-
-          if (!session) continue;
-
-          const container =
-            session.container;
+          const session =
+            sessions.get(id);
 
           if (
-            container.hidden ||
-            container.clientWidth < 50 ||
-            container.clientHeight < 50
+            !session ||
+            session.container.hidden ||
+            session.container.clientWidth < 50 ||
+            session.container.clientHeight < 50
           ) {
             continue;
           }
 
           try {
-            session.fitAddon.fit();
+            const proposed =
+              session.fitAddon
+                .proposeDimensions();
 
-            const cols =
-              session.term.cols;
+            if (!proposed) {
+              continue;
+            }
 
-            const rows =
-              session.term.rows;
+            const cols = Math.max(
+              2,
+
+              Math.min(
+                proposed.cols,
+                500
+              )
+            );
+
+            const rows = Math.max(
+              2,
+
+              Math.min(
+                proposed.rows,
+                200
+              )
+            );
+
+            if (
+              !Number.isInteger(cols) ||
+              !Number.isInteger(rows)
+            ) {
+              continue;
+            }
+
+            if (
+              session.term.cols !== cols ||
+              session.term.rows !== rows
+            ) {
+              session.term.resize(
+                cols,
+                rows
+              );
+            }
 
             if (
               session.status === 'running' &&
-              cols >= 2 &&
-              rows >= 2 &&
-              cols <= 500 &&
-              rows <= 200 &&
+              !session.closing &&
               (
-                cols !== session.lastCols ||
-                rows !== session.lastRows
+                session.lastCols !== cols ||
+                session.lastRows !== rows
               )
             ) {
               bridge.resize(
@@ -1575,175 +1742,982 @@
               );
 
               session.lastCols = cols;
-
               session.lastRows = rows;
             }
+
           } catch (error) {
-            console.error(
-              '[DevOrbit] Terminal resize failed:',
-              error
-            );
+            showError(error);
           }
         }
       });
   }
 
-  const resizeObserver =
-    new ResizeObserver(
-      scheduleTerminalResize
+  function applyLayout() {
+    if (disposed) return;
+
+    renderGeometry();
+    updateTabs();
+    updateStatus();
+    scheduleResize();
+  }
+
+  function focusTerminal(id) {
+    requestAnimationFrame(() => {
+      const session =
+        sessions.get(id);
+
+      if (
+        !disposed &&
+        session &&
+        !session.container.hidden &&
+        activeSessionId === id
+      ) {
+        session.term.focus();
+      }
+    });
+  }
+
+  // Session activation
+
+  function activateView(
+    id,
+    focus = false
+  ) {
+    if (disposed) return;
+
+    if (
+      !id ||
+      !sessions.has(id)
+    ) {
+      activeSessionId = null;
+
+      layout.showSingle(null);
+
+      applyLayout();
+
+      return;
+    }
+
+    activeSessionId = id;
+
+    if (!layout.activate(id)) {
+      layout.add(id);
+    }
+
+    applyLayout();
+
+    if (focus) {
+      focusTerminal(id);
+    }
+  }
+
+  async function selectSession(
+    id,
+    focus = true
+  ) {
+    const session =
+      sessions.get(id);
+
+    if (
+      disposed ||
+      creating ||
+      selecting ||
+      !session ||
+      session.closing
+    ) {
+      return false;
+    }
+
+    clearError();
+
+    if (activeSessionId === id) {
+      activateView(id, focus);
+
+      return true;
+    }
+
+    selecting = true;
+
+    updateStatus();
+
+    try {
+      unwrap(
+        await bridge.selectSession(id)
+      );
+
+      if (disposed) {
+        return false;
+      }
+
+      activateView(
+        id,
+        focus
+      );
+
+      return true;
+
+    } catch (error) {
+      if (
+        activeSessionId &&
+        sessions.has(activeSessionId)
+      ) {
+        layout.activate(
+          activeSessionId
+        );
+
+        applyLayout();
+      }
+
+      showError(error);
+
+      return false;
+
+    } finally {
+      selecting = false;
+
+      updateStatus();
+    }
+  }
+
+  // Create terminal
+
+  async function createSession(
+    options = {}
+  ) {
+    if (
+      disposed ||
+      creating ||
+      selecting ||
+      sessions.size >= MAX_TERMINALS
+    ) {
+      return;
+    }
+
+    creating = true;
+
+    clearError();
+
+    updateStatus();
+
+    try {
+      const metadata = unwrap(
+        await bridge.createSession(
+          options
+        )
+      );
+
+      if (disposed) {
+        return;
+      }
+
+      createTerminalView(
+        metadata
+      );
+
+      activateView(
+        metadata.id,
+        true
+      );
+
+    } catch (error) {
+      showError(error);
+
+    } finally {
+      creating = false;
+
+      updateStatus();
+    }
+  }
+
+  // Rename terminal
+
+  function renameSession(id) {
+    const session =
+      sessions.get(id);
+
+    const view =
+      tabs.get(id);
+
+    if (
+      disposed ||
+      !session ||
+      !view ||
+      session.closing ||
+      renamingId
+    ) {
+      return;
+    }
+
+    closeContextMenu();
+
+    renamingId = id;
+
+    view.tab.draggable = false;
+
+    const input = element(
+      'input',
+      'terminal-rename-input'
     );
 
-  resizeObserver.observe(viewport);
+    input.type = 'text';
 
-  // ==========================================
-  // 14. SESSION-SPECIFIC OUTPUT
-  // ==========================================
+    input.value =
+      session.name;
+
+    input.maxLength = 80;
+
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+
+    input.setAttribute(
+      'aria-label',
+      'Terminal name'
+    );
+
+    view.selectButton.hidden =
+      true;
+
+    view.selectButton.after(
+      input
+    );
+
+    let finished = false;
+
+    async function finish(save) {
+      if (finished) return;
+
+      finished = true;
+
+      const name =
+        input.value.trim();
+
+      input.remove();
+
+      view.selectButton.hidden =
+        false;
+
+      renamingId = null;
+
+      if (
+        save &&
+        name &&
+        name !== session.name &&
+        sessions.has(id)
+      ) {
+        try {
+          const metadata = unwrap(
+            await bridge.renameSession(
+              id,
+              name
+            )
+          );
+
+          session.name =
+            metadata.name;
+
+          clearError();
+
+        } catch (error) {
+          showError(error);
+        }
+      }
+
+      updateTabs();
+      updateStatus();
+
+      if (
+        view.selectButton.isConnected
+      ) {
+        view.selectButton.focus();
+      }
+    }
+
+    input.addEventListener(
+      'keydown',
+
+      event => {
+        event.stopPropagation();
+
+        if (event.isComposing) {
+          return;
+        }
+
+        if (event.key === 'Enter') {
+          event.preventDefault();
+
+          finish(true);
+
+        } else if (
+          event.key === 'Escape'
+        ) {
+          event.preventDefault();
+
+          finish(false);
+        }
+      }
+    );
+
+    input.addEventListener(
+      'blur',
+
+      () => finish(true)
+    );
+
+    input.focus();
+    input.select();
+  }
+
+  // Maximize and detach
+
+  async function toggleMaximize(id) {
+    if (
+      !id ||
+      !sessions.has(id)
+    ) {
+      return;
+    }
+
+    const selected =
+      await selectSession(
+        id,
+        false
+      );
+
+    if (
+      selected &&
+      layout.toggleMaximize(id)
+    ) {
+      applyLayout();
+
+      focusTerminal(id);
+    }
+  }
+
+  async function detachTerminal(id) {
+    if (
+      !sessions.has(id) ||
+      creating ||
+      selecting
+    ) {
+      return;
+    }
+
+    if (layout.detach(id)) {
+      applyLayout();
+
+      await selectSession(id);
+    }
+  }
+
+  // Terminal context menu
+
+  function closeContextMenu() {
+    contextMenu?.remove();
+
+    contextMenu = null;
+  }
+
+  function openContextMenu(
+    id,
+    x,
+    y
+  ) {
+    closeContextMenu();
+
+    const session =
+      sessions.get(id);
+
+    if (
+      !session ||
+      session.closing
+    ) {
+      return;
+    }
+
+    const menu = element(
+      'div',
+      'terminal-context-menu'
+    );
+
+    menu.setAttribute(
+      'role',
+      'menu'
+    );
+
+    Object.assign(
+      menu.style,
+
+      {
+        position: 'fixed',
+        zIndex: '1000',
+
+        minWidth: '190px',
+        maxHeight: '80vh',
+        overflowY: 'auto',
+
+        padding: '5px',
+
+        background: '#1a1d29',
+        color: '#e5e7eb',
+
+        border:
+          '1px solid #363b4d',
+
+        borderRadius: '8px',
+
+        boxShadow:
+          '0 8px 24px rgba(0,0,0,.35)'
+      }
+    );
+
+    function menuItem(
+      label,
+      callback,
+      disabled = false
+    ) {
+      const item = button(
+        'terminal-context-item',
+        label,
+        label,
+
+        () => {
+          closeContextMenu();
+
+          callback();
+        }
+      );
+
+      item.setAttribute(
+        'role',
+        'menuitem'
+      );
+
+      item.disabled = disabled;
+
+      Object.assign(
+        item.style,
+
+        {
+          display: 'block',
+          width: '100%',
+
+          textAlign: 'left',
+
+          padding: '7px 10px',
+
+          border: 'none',
+          borderRadius: '4px',
+
+          background: 'transparent',
+
+          color: disabled
+
+            ? '#6b7280'
+
+            : 'inherit',
+
+          cursor: disabled
+
+            ? 'default'
+
+            : 'pointer'
+        }
+      );
+
+      item.addEventListener(
+        'pointerenter',
+
+        () => {
+          if (!item.disabled) {
+            item.style.background =
+              '#2b3040';
+          }
+        }
+      );
+
+      item.addEventListener(
+        'pointerleave',
+
+        () => {
+          item.style.background =
+            'transparent';
+        }
+      );
+
+      menu.append(item);
+    }
+
+    menuItem(
+      'Rename terminal',
+
+      () => renameSession(id)
+    );
+
+    const group =
+      layout.findGroup(id);
+
+    const splitCount = group
+
+      ? layout.collect(
+          group.root
+        ).length
+
+      : 0;
+
+    menuItem(
+      group?.maximizedId === id
+
+        ? 'Restore split layout'
+
+        : 'Maximize terminal',
+
+      () => toggleMaximize(id),
+
+      splitCount < 2
+    );
+
+    menuItem(
+      'Detach from split',
+
+      () => detachTerminal(id),
+
+      splitCount < 2
+    );
+
+    const colorLabel = element(
+      'div',
+      'terminal-context-label',
+      'Tab colour'
+    );
+
+    Object.assign(
+      colorLabel.style,
+
+      {
+        fontSize: '11px',
+        color: '#9ca3af',
+        padding: '8px 10px 4px'
+      }
+    );
+
+    menu.append(colorLabel);
+
+    const colors = element(
+      'div',
+      'terminal-color-options'
+    );
+
+    Object.assign(
+      colors.style,
+
+      {
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: '6px',
+        padding: '6px 10px'
+      }
+    );
+
+    for (
+      const [label, color]
+      of Object.entries(TAB_COLORS)
+    ) {
+      const swatch = button(
+        'terminal-color-option',
+
+        session.color === color
+          ? '✓'
+          : '',
+
+        label,
+
+        () => {
+          session.color = color;
+
+          updateTabs();
+
+          closeContextMenu();
+        }
+      );
+
+      Object.assign(
+        swatch.style,
+
+        {
+          width: '19px',
+          height: '19px',
+
+          padding: '0',
+
+          borderRadius: '50%',
+
+          border:
+            '1px solid #6b7280',
+
+          background:
+            color || '#374151',
+
+          color: '#111827',
+
+          cursor: 'pointer'
+        }
+      );
+
+      colors.append(swatch);
+    }
+
+    menu.append(colors);
+
+    menuItem(
+      'Close terminal',
+
+      () => closeSession(id)
+    );
+
+    document.body.append(menu);
+
+    contextMenu = menu;
+
+    const bounds =
+      menu.getBoundingClientRect();
+
+    menu.style.left =
+      `${Math.max(
+        4,
+
+        Math.min(
+          x,
+          window.innerWidth -
+            bounds.width - 4
+        )
+      )}px`;
+
+    menu.style.top =
+      `${Math.max(
+        4,
+
+        Math.min(
+          y,
+          window.innerHeight -
+            bounds.height - 4
+        )
+      )}px`;
+  }
+
+  function handleOutsidePointer(event) {
+    if (
+      contextMenu &&
+      !contextMenu.contains(
+        event.target
+      )
+    ) {
+      closeContextMenu();
+    }
+  }
+
+  document.addEventListener(
+    'pointerdown',
+    handleOutsidePointer
+  );
+
+  // Close terminal
+
+  function removeTerminalView(id) {
+    const session =
+      sessions.get(id);
+
+    if (!session) return;
+
+    session.inputSubscription
+      ?.dispose();
+
+    session.term.dispose();
+
+    session.container.remove();
+
+    tabs.get(id)?.tab.remove();
+
+    tabs.delete(id);
+
+    sessions.delete(id);
+
+    pendingOutput.delete(id);
+
+    const index =
+      tabOrder.indexOf(id);
+
+    if (index >= 0) {
+      tabOrder.splice(index, 1);
+    }
+
+    layout.remove(id);
+
+    if (renamingId === id) {
+      renamingId = null;
+    }
+
+    if (activeSessionId === id) {
+      activeSessionId = null;
+    }
+  }
+
+  async function closeSession(id) {
+    const session =
+      sessions.get(id);
+
+    if (
+      disposed ||
+      creating ||
+      selecting ||
+      !session ||
+      session.closing
+    ) {
+      return;
+    }
+
+    if (
+      session.status === 'running' ||
+      session.status === 'close-failed'
+    ) {
+      const confirmed =
+        window.confirm(
+          `Close ${session.name}?\n\nRunning commands may be terminated.`
+        );
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    clearError();
+
+    session.closing = true;
+
+    session.term.options.disableStdin =
+      true;
+
+    updateTabs();
+    updateStatus();
+
+    try {
+      unwrap(
+        await bridge.closeSession(id)
+      );
+
+      // Final removal is synchronized
+      // through the backend closed event.
+
+    } catch (error) {
+      if (sessions.has(id)) {
+        session.closing = false;
+
+        session.status =
+          session.status === 'exited'
+
+            ? 'exited'
+
+            : 'close-failed';
+
+        session.term.options.disableStdin =
+          true;
+      }
+
+      updateTabs();
+      updateStatus();
+
+      showError(error);
+    }
+  }
+
+  // Backend event subscriptions
 
   subscriptions.push(
     bridge.onOutput(payload => {
-      const session = sessions.get(
-        payload?.sessionId
-      );
-
       if (
-        !session ||
+        disposed ||
+        !payload?.sessionId ||
         typeof payload.data !== 'string'
       ) {
         return;
       }
 
-      // Hidden terminals continue receiving
-      // output and retaining scrollback.
+      const session =
+        sessions.get(
+          payload.sessionId
+        );
 
-      session.term.write(payload.data);
-    })
-  );
+      if (session) {
+        session.term.write(
+          payload.data
+        );
 
-  // ==========================================
-  // 15. SESSION CREATED EVENT
-  // ==========================================
+        return;
+      }
 
-  subscriptions.push(
+      // Preserve output arriving before
+      // the terminal-created event.
+
+      if (
+        !pendingOutput.has(
+          payload.sessionId
+        ) &&
+        pendingOutput.size >=
+          MAX_TERMINALS
+      ) {
+        return;
+      }
+
+      const previous =
+        pendingOutput.get(
+          payload.sessionId
+        ) || '';
+
+      pendingOutput.set(
+        payload.sessionId,
+
+        (
+          previous +
+          payload.data
+        ).slice(
+          -MAX_PENDING_OUTPUT
+        )
+      );
+    }),
+
     bridge.onCreated(metadata => {
       if (disposed) return;
 
-      createTerminalView(metadata);
+      try {
+        createTerminalView(
+          metadata
+        );
 
-      // Locally initiated creation is handled
-      // by createSession after IPC resolves.
-      // This prevents premature layout resets.
+        if (
+          metadata.active &&
+          !creating
+        ) {
+          activateView(
+            metadata.id
+          );
+
+        } else {
+          applyLayout();
+        }
+
+      } catch (error) {
+        showError(error);
+      }
+    }),
+
+    bridge.onSelected(metadata => {
+      if (
+        disposed ||
+        selecting ||
+        creating
+      ) {
+        return;
+      }
 
       if (
-        metadata.active &&
-        !creating
+        metadata?.id &&
+        sessions.has(metadata.id)
       ) {
-        activateView(metadata.id);
+        activateView(
+          metadata.id
+        );
       }
-    })
-  );
+    }),
 
-  // ==========================================
-  // 16. SESSION SELECTED EVENT
-  // ==========================================
-
-  subscriptions.push(
-    bridge.onSelected(metadata => {
-      if (disposed) return;
-
-      // Local selection is applied when the
-      // corresponding IPC request resolves.
-
-      if (!selecting) {
-        activateView(metadata.id);
-      }
-    })
-  );
-
-  // ==========================================
-  // 17. SESSION RENAMED EVENT
-  // ==========================================
-
-  subscriptions.push(
     bridge.onRenamed(metadata => {
       const session =
-        sessions.get(metadata.id);
+        sessions.get(metadata?.id);
 
-      if (!session) return;
+      if (!session) {
+        return;
+      }
 
-      session.name = metadata.name;
+      session.name =
+        metadata.name;
 
-      renderTabs();
-
+      updateTabs();
       updateStatus();
-    })
-  );
+    }),
 
-  // ==========================================
-  // 18. SESSION CLOSED EVENT
-  // ==========================================
-
-  subscriptions.push(
     bridge.onClosed(payload => {
       if (disposed) return;
 
-      const wasActive =
-        activeSessionId === payload.sessionId;
+      const id =
+        payload.sessionId ||
+        payload.id;
 
-      removeTerminalView(
-        payload.sessionId
-      );
+      const wasActive =
+        id === activeSessionId;
+
+      removeTerminalView(id);
+
+      const fallback =
+        payload.activeSessionId ||
+
+        (
+          activeSessionId &&
+          sessions.has(activeSessionId)
+
+            ? activeSessionId
+
+            : null
+        ) ||
+
+        layout.getVisibleIds()[0] ||
+
+        tabOrder[0] ||
+
+        null;
 
       activateView(
-        payload.activeSessionId,
+        fallback,
         wasActive
       );
-    })
-  );
+    }),
 
-  // ==========================================
-  // 19. SHELL EXIT EVENT
-  // ==========================================
-
-  subscriptions.push(
     bridge.onExit(payload => {
       const session =
-        sessions.get(payload.sessionId);
+        sessions.get(
+          payload.sessionId ||
+          payload.id
+        );
 
-      if (!session) return;
+      if (!session) {
+        return;
+      }
 
       session.exitCode =
         payload.exitCode;
 
+      session.status = 'exited';
+
       session.term.options.disableStdin =
         true;
 
-      if (session.closing) return;
+      if (!session.closing) {
+        session.term.write(
+          `\r\n\r\n[Process exited with code ${payload.exitCode ?? '?'}]\r\n`
+        );
+      }
 
-      session.status = 'exited';
-
-      session.term.write(
-        `\r\n\r\n[Process exited with code ${payload.exitCode ?? '?'}]\r\n`
-      );
-
-      renderTabs();
-
+      updateTabs();
       updateStatus();
+    }),
 
-      updateLayoutControls();
-    })
-  );
-
-  // ==========================================
-  // 20. TERMINAL ERROR EVENT
-  // ==========================================
-
-  subscriptions.push(
     bridge.onError(payload => {
       const session =
-        sessions.get(payload?.sessionId);
+        sessions.get(
+          payload?.sessionId
+        );
 
       const prefix = session
+
         ? `${session.name}: `
+
         : '';
 
       showError(
@@ -1752,107 +2726,216 @@
     })
   );
 
-  // ==========================================
-  // 21. WORKSPACE CONTROLS
-  // ==========================================
-
-  addButton.addEventListener(
-    'click',
-    createSession
-  );
-
-  emptyButton.addEventListener(
-    'click',
-    createSession
-  );
+  // Keyboard navigation
 
   tabList.addEventListener(
     'keydown',
+
     event => {
       if (
-        event.key !== 'ArrowLeft' &&
-        event.key !== 'ArrowRight'
-      ) {
-        return;
-      }
-
-      if (
         event.target instanceof
-        HTMLInputElement
+          HTMLInputElement ||
+        ![
+          'ArrowLeft',
+          'ArrowRight'
+        ].includes(event.key)
       ) {
         return;
       }
 
-      const available = Array.from(
-        sessions.values()
-      ).filter(
-        session => !session.closing
-      );
+      const available =
+        tabOrder.filter(id =>
+          !sessions.get(id)?.closing
+        );
 
-      if (!available.length) return;
+      if (!available.length) {
+        return;
+      }
 
       event.preventDefault();
 
-      const index = available.findIndex(
-        session =>
-          session.id === activeSessionId
-      );
+      const index =
+        available.indexOf(
+          activeSessionId
+        );
 
       const direction =
         event.key === 'ArrowRight'
+
           ? 1
+
           : -1;
 
-      const nextIndex = (
-        index +
-        direction +
-        available.length
-      ) % available.length;
+      const nextIndex =
+        (
+          index +
+          direction +
+          available.length
+        ) % available.length;
 
       selectSession(
-        available[nextIndex].id
+        available[nextIndex]
       );
     }
   );
 
-  // ==========================================
-  // 22. RENDERER CLEANUP
-  // ==========================================
+  function handleShortcut(event) {
+    if (
+      event.isComposing ||
+      event.repeat
+    ) {
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      closeContextMenu();
+      clearDragState();
+
+      return;
+    }
+
+    // Avoid overriding shell Ctrl+C,
+    // Ctrl+D, Ctrl+W and similar commands.
+
+    const modifier =
+      event.metaKey ||
+      event.ctrlKey;
+
+    if (
+      modifier &&
+      event.shiftKey &&
+      event.code === 'KeyT'
+    ) {
+      event.preventDefault();
+
+      createSession();
+
+      return;
+    }
+
+    if (
+      modifier &&
+      event.shiftKey &&
+      event.code === 'KeyW' &&
+      activeSessionId
+    ) {
+      event.preventDefault();
+
+      closeSession(
+        activeSessionId
+      );
+    }
+  }
+
+  document.addEventListener(
+    'keydown',
+    handleShortcut
+  );
+
+  // Resize observer
+
+  const resizeObserver =
+    new ResizeObserver(
+      scheduleResize
+    );
+
+  resizeObserver.observe(
+    viewport
+  );
+
+  // Read-only frontend workspace access
+
+  window.DevOrbitTerminal = Object.freeze({
+    getActiveSessionId: () =>
+      activeSessionId,
+
+    getActiveSession: () => {
+      const session =
+        sessions.get(activeSessionId);
+
+      if (!session) {
+        return null;
+      }
+
+      return {
+        id: session.id,
+        name: session.name,
+        status: session.status,
+
+        projectId:
+          session.projectId || null
+      };
+    },
+
+    createSession: options =>
+      createSession(options),
+
+    selectSession: id =>
+      selectSession(id)
+  });
+
+  // Renderer cleanup
 
   window.addEventListener(
     'pagehide',
+
     () => {
       disposed = true;
 
       resizeObserver.disconnect();
 
+      closeContextMenu();
+
+      clearDragState();
+
+      document.removeEventListener(
+        'pointerdown',
+        handleOutsidePointer
+      );
+
+      document.removeEventListener(
+        'keydown',
+        handleShortcut
+      );
+
       if (resizeFrame !== null) {
-        cancelAnimationFrame(resizeFrame);
+        cancelAnimationFrame(
+          resizeFrame
+        );
       }
 
-      for (const unsubscribe of subscriptions) {
+      for (
+        const unsubscribe
+        of subscriptions
+      ) {
         unsubscribe();
       }
 
-      for (const divider of splitDividers.values()) {
+      for (
+        const divider
+        of dividers.values()
+      ) {
         divider.remove();
       }
 
-      splitDividers.clear();
+      dividers.clear();
 
-      for (const id of sessions.keys()) {
+      for (
+        const id
+        of Array.from(sessions.keys())
+      ) {
         removeTerminalView(id);
       }
 
-      // The main process remains responsible
-      // for terminating native shell processes.
+      pendingOutput.clear();
+
+      layout.clear();
     },
+
     { once: true }
   );
 
-  // ==========================================
-  // 23. INITIAL TERMINAL SESSION
-  // ==========================================
+  // Initialization
 
   async function initialize() {
     try {
@@ -1862,23 +2945,35 @@
 
       if (disposed) return;
 
-      for (const metadata of existing) {
-        createTerminalView(metadata);
+      if (!Array.isArray(existing)) {
+        throw new Error(
+          'Invalid terminal session list.'
+        );
       }
 
-      if (existing.length === 0) {
-        await createSession();
-      } else {
-        const active = existing.find(
-          session => session.active
+      for (const metadata of existing) {
+        createTerminalView(
+          metadata
         );
+      }
+
+      if (!sessions.size) {
+        await createSession();
+
+      } else {
+        const active =
+          existing.find(
+            session => session.active
+          );
 
         activateView(
           active?.id ||
-          existing[0].id,
+          tabOrder[0],
+
           true
         );
       }
+
     } catch (error) {
       showError(error);
     }
@@ -1886,8 +2981,5 @@
 
   updateStatus();
 
-  updateLayoutControls();
-
   initialize();
-
 })();
