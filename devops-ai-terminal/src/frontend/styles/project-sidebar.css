@@ -1,0 +1,370 @@
+
+/* ==========================================
+   DEVORBIT — PROJECT SIDEBAR
+   ========================================== */
+
+.project-sidebar {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 220px;
+
+    width: 220px;
+    min-width: 0;
+    min-height: 0;
+
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+
+    overflow: hidden;
+}
+
+.project-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    flex-shrink: 0;
+    min-height: 39px;
+    padding: 0 12px;
+
+    border-bottom: 1px solid var(--border);
+}
+
+.project-sidebar-heading {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.project-sidebar-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+
+    font: inherit;
+    font-size: 19px;
+    line-height: 1;
+
+    cursor: pointer;
+}
+
+.project-sidebar-icon-button:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-hover);
+    border-color: var(--border);
+}
+
+.project-sidebar-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+
+    min-width: 0;
+    min-height: 0;
+    gap: 16px;
+    padding: 12px 8px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* Workspace items */
+
+.project-sidebar-item {
+    display: flex;
+    align-items: center;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    gap: 9px;
+    padding: 8px 10px;
+
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.project-sidebar-item svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+}
+
+.project-sidebar-item:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.project-sidebar-item.is-active {
+    background: var(--surface-raised);
+    border-color: var(--border-strong);
+    color: var(--accent);
+}
+
+.project-sidebar-item-name {
+    flex: 1 1 0;
+    min-width: 0;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-sidebar-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+    min-width: 20px;
+    height: 19px;
+    padding: 0 5px;
+
+    color: var(--success);
+    background: rgb(158 206 106 / 10%);
+    border-radius: 5px;
+
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Project section */
+
+.project-sidebar-section {
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+    gap: 6px;
+}
+
+.project-sidebar-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 0 5px 0 10px;
+
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.project-sidebar-list {
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+    gap: 4px;
+}
+
+.project-sidebar-row {
+    display: flex;
+    align-items: center;
+
+    min-width: 0;
+    gap: 2px;
+}
+
+.project-sidebar-row > .project-sidebar-item {
+    flex: 1 1 0;
+}
+
+.project-sidebar-project-dot {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+
+    background: var(--text-muted);
+    border-radius: 50%;
+}
+
+.project-sidebar-project-dot.is-running {
+    background: var(--success);
+}
+
+.project-sidebar-rename {
+    width: 24px;
+    height: 28px;
+    font-size: 13px;
+}
+
+.project-sidebar-empty {
+    margin: 0;
+    padding: 12px 10px;
+
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* Sidebar actions */
+
+.project-sidebar-actions {
+    display: flex;
+    flex-direction: column;
+
+    gap: 4px;
+    padding-top: 12px;
+
+    border-top: 1px solid var(--border);
+}
+
+.project-sidebar-action {
+    display: flex;
+    align-items: center;
+
+    width: 100%;
+    gap: 9px;
+    padding: 9px 10px;
+
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.project-sidebar-action:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+.project-sidebar-action > span {
+    width: 14px;
+    font-size: 16px;
+    text-align: center;
+}
+
+.project-sidebar-status {
+    margin: 0;
+    padding: 0 10px;
+
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+.project-sidebar-status[data-error="true"] {
+    color: var(--danger);
+}
+
+/* Local workspace footer */
+
+.project-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+
+    flex-shrink: 0;
+    gap: 5px;
+    padding: 12px 14px;
+
+    border-top: 1px solid var(--border);
+}
+
+.project-sidebar-local {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+.project-sidebar-local-dot {
+    width: 6px;
+    height: 6px;
+
+    background: var(--success);
+    border-radius: 50%;
+}
+
+.project-sidebar-footer-note {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+/* Accessibility */
+
+.project-sidebar button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.project-sidebar button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+/* Sidebar visibility */
+
+#workspace.sidebar-hidden > #project-sidebar {
+    display: none;
+}
+
+/* Responsive sizing */
+
+@media (max-width: 1000px) {
+    .project-sidebar {
+        flex-basis: 190px;
+        width: 190px;
+    }
+}
+
+@media (max-width: 850px) {
+    .project-sidebar {
+        flex-basis: 170px;
+        width: 170px;
+    }
+}
+
+
+/* Inline project renaming */
+
+.project-sidebar-rename-input {
+    flex: 1 1 0;
+
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+
+    padding: 6px 8px;
+
+    color: var(--text);
+    background: var(--surface-raised);
+
+    border: 1px solid var(--focus);
+    border-radius: 5px;
+
+    font: inherit;
+    font-size: 12px;
+
+    outline: none;
+}

@@ -43,7 +43,18 @@
     // Panel dimensions
 
     function getWidthLimits() {
-        const available = workspace.clientWidth;
+        const sidebar =
+            document.getElementById('project-sidebar');
+
+        const sidebarWidth =
+            sidebar && !sidebar.hidden
+                ? sidebar.getBoundingClientRect().width
+                : 0;
+
+        const available = Math.max(
+            0,
+            workspace.clientWidth - sidebarWidth
+        );
 
         const max = Math.max(0, Math.floor(Math.min(
             available * 0.65,
@@ -72,6 +83,12 @@
         divider.setAttribute('aria-valuenow', String(width));
         divider.setAttribute('aria-disabled', String(min === max));
     }
+
+    listen(
+        window,
+        'devorbit:workspace-layout-changed',
+        applyAssistantWidth
+    );
 
     function setAssistantWidth(width) {
         if (!Number.isFinite(width)) return;

@@ -70,6 +70,7 @@
   let renamingId = null;
   let statusError = null;
   let initializationPromise = null;
+  let workspaceNotificationPending = false;
 
   // DOM utilities
 
@@ -296,8 +297,95 @@
       .filter(id => sessions.has(id));
   }
 
+  function getWorkspaceStatistics() {
+    const statistics = new Map();
+
+    function ensure(projectId) {
+      if (!statistics.has(projectId)) {
+        statistics.set(projectId, {
+          projectId,
+          total: 0,
+          running: 0,
+          exited: 0,
+          closing: 0,
+          unavailable: 0
+        });
+      }
+
+      return statistics.get(projectId);
+    }
+
+    ensure(null);
+    ensure(workspaces.getActiveProjectId());
+
+    for (const session of sessions.values()) {
+      const projectId =
+        workspaces.getOwner(session.id);
+
+      if (projectId === undefined) {
+        continue;
+      }
+
+      const entry = ensure(projectId);
+
+      entry.total += 1;
+
+      if (session.closing) {
+        entry.closing += 1;
+
+      } else if (session.status === 'running') {
+        entry.running += 1;
+
+      } else if (session.status === 'exited') {
+        entry.exited += 1;
+
+      } else {
+        entry.unavailable += 1;
+      }
+    }
+
+    return {
+      activeProjectId:
+        workspaces.getActiveProjectId(),
+
+      totalSessions:
+        sessions.size,
+
+      workspaces:
+        Array.from(statistics.values())
+    };
+  }
+
+  function notifyWorkspaceChanged() {
+    if (
+      disposed ||
+      workspaceNotificationPending
+    ) {
+      return;
+    }
+
+    workspaceNotificationPending = true;
+
+    queueMicrotask(() => {
+      workspaceNotificationPending = false;
+
+      if (disposed) return;
+
+      window.dispatchEvent(
+        new CustomEvent(
+          'devorbit:terminal-workspaces-changed',
+          {
+            detail: getWorkspaceStatistics()
+          }
+        )
+      );
+    });
+  }
+
   function updateStatus() {
     if (disposed) return;
+
+    notifyWorkspaceChanged();
 
     const active =
       sessions.get(activeSessionId);
@@ -3022,6 +3110,39 @@
 
     getTotalSessionCount: () =>
       sessions.size,
+
+    getWorkspaceStatistics,
+
+    onWorkspaceChanged: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError(
+          'Workspace callback must be a function.'
+        );
+      }
+
+      if (disposed) {
+        return () => {};
+      }
+
+      const eventName =
+        'devorbit:terminal-workspaces-changed';
+
+      const listener = event => {
+        callback(event.detail);
+      };
+
+      window.addEventListener(
+        eventName,
+        listener
+      );
+
+      return () => {
+        window.removeEventListener(
+          eventName,
+          listener
+        );
+      };
+    },
 
     getActiveProjectId: () =>
       workspaces.getActiveProjectId(),

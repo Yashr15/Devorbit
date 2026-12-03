@@ -57,7 +57,17 @@
                 Settings
             </button>
 
-            <button type="button"
+
+        <button type="button"
+                id="toggle-project-sidebar"
+                aria-controls="project-sidebar"
+                aria-expanded="true"
+                title="Toggle project sidebar"
+                hidden>
+            Hide Projects
+        </button>
+
+        <button type="button"
                     id="toggle-assistant"
                     class="workspace-button"
                     aria-controls="assistant-pane"
@@ -287,6 +297,147 @@
 <div id="workspace" hidden>
 
     <!-- Terminal controller mounts its interface here -->
+
+
+<!-- Project workspace sidebar -->
+
+<aside id="project-sidebar"
+       class="project-sidebar"
+       aria-label="Project workspaces">
+
+    <header class="project-sidebar-header">
+
+        <span class="project-sidebar-heading">
+            Workspaces
+        </span>
+
+        <button type="button"
+                id="close-project-sidebar"
+                class="project-sidebar-icon-button"
+                title="Hide workspace sidebar"
+                aria-label="Hide workspace sidebar">
+            ‹
+        </button>
+
+    </header>
+
+    <div class="project-sidebar-content">
+
+        <button type="button"
+                id="sidebar-general-workspace"
+                class="project-sidebar-item">
+
+            <svg viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.6"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <rect x="3" y="4"
+                      width="18" height="16"
+                      rx="3"/>
+
+                <path d="m7 9 3 3-3 3"/>
+                <path d="M13 15h4"/>
+
+            </svg>
+
+            <span class="project-sidebar-item-name">
+                General Terminal
+            </span>
+
+            <span id="sidebar-general-count"
+                  class="project-sidebar-count"
+                  hidden>
+                0
+            </span>
+
+        </button>
+
+        <section class="project-sidebar-section"
+                 aria-labelledby="sidebar-project-heading">
+
+            <header class="project-sidebar-section-header">
+
+                <span id="sidebar-project-heading">
+                    Projects
+                </span>
+
+                <button type="button"
+                        id="sidebar-create-project"
+                        class="project-sidebar-icon-button"
+                        title="Create project"
+                        aria-label="Create project">
+                    +
+                </button>
+
+            </header>
+
+            <div id="sidebar-project-list"
+                 class="project-sidebar-list">
+
+                <p class="project-sidebar-empty">
+                    Loading projects...
+                </p>
+
+            </div>
+
+        </section>
+
+        <div class="project-sidebar-actions">
+
+            <button type="button"
+                    id="sidebar-new-project"
+                    class="project-sidebar-action">
+
+                <span aria-hidden="true">+</span>
+
+                Create Project
+
+            </button>
+
+            <button type="button"
+                    id="sidebar-open-project"
+                    class="project-sidebar-action">
+
+                <span aria-hidden="true">↗</span>
+
+                Open Project
+
+            </button>
+
+        </div>
+
+        <p id="project-sidebar-status"
+           class="project-sidebar-status"
+           role="status"
+           aria-live="polite"
+           hidden>
+        </p>
+
+    </div>
+
+    <footer class="project-sidebar-footer">
+
+        <div class="project-sidebar-local">
+
+            <span class="project-sidebar-local-dot"
+                  aria-hidden="true">
+            </span>
+
+            Local workspace
+
+        </div>
+
+        <span class="project-sidebar-footer-note">
+            No account required
+        </span>
+
+    </footer>
+
+</aside>
 
     <main id="terminal-pane"
           aria-label="Terminal workspace">
@@ -925,6 +1076,7 @@
     <script src="./scripts/workspace-layout.js"></script>
     <script src="./scripts/view-manager.js"></script>
     <script src="./scripts/project-controller.js"></script>
+    <script src="./scripts/project-sidebar.js"></script>
 
     <!-- Application initialization -->
 
@@ -932,6 +1084,7 @@
 
     <script>
         window.DevOrbitProjects.init();
+        window.DevOrbitProjectSidebar.init();
     </script>
 
 </body>

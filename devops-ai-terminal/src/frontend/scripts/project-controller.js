@@ -456,6 +456,22 @@
         }
     }
 
+    async function openFromSidebar(projectId, statusElement) {
+        if (!initialized || busy || disposed) {
+            return false;
+        }
+
+        await openExistingProject(
+            projectId,
+            statusElement
+        );
+
+        return (
+            window.DevOrbitTerminal
+                ?.getActiveProjectId() === projectId
+        );
+    }
+
     async function createProject(event) {
         event.preventDefault();
 
@@ -680,6 +696,7 @@
     }
 
     window.DevOrbitProjects = Object.freeze({
+        openFromSidebar,
         init,
         showCreateDialog,
         showOpenDialog

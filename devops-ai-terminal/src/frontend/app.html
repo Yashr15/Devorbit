@@ -57,7 +57,17 @@
                 Settings
             </button>
 
-            <button type="button"
+
+        <button type="button"
+                id="toggle-project-sidebar"
+                aria-controls="project-sidebar"
+                aria-expanded="true"
+                title="Toggle project sidebar"
+                hidden>
+            Hide Projects
+        </button>
+
+        <button type="button"
                     id="toggle-assistant"
                     class="workspace-button"
                     aria-controls="assistant-pane"
@@ -106,6 +116,7 @@
     <script src="./scripts/workspace-layout.js"></script>
     <script src="./scripts/view-manager.js"></script>
     <script src="./scripts/project-controller.js"></script>
+    <script src="./scripts/project-sidebar.js"></script>
 
     <!-- Application initialization -->
 
@@ -113,6 +124,7 @@
 
     <script>
         window.DevOrbitProjects.init();
+        window.DevOrbitProjectSidebar.init();
     </script>
 
 </body>
