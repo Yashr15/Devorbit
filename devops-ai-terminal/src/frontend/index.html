@@ -36,6 +36,14 @@
 
         <div class="workspace-toolbar-actions">
 
+            <button type="button"
+                    id="open-home"
+                    class="workspace-button"
+                    aria-controls="welcome-view"
+                    hidden>
+                Home
+            </button>
+
             <span id="toolbar-ai-status"
                   class="toolbar-ai-status"
                   role="status">
@@ -53,7 +61,8 @@
                     id="toggle-assistant"
                     class="workspace-button"
                     aria-controls="assistant-pane"
-                    aria-expanded="true">
+                    aria-expanded="true"
+                    hidden>
                 Hide AI
             </button>
 
@@ -61,12 +70,219 @@
 
     </header>
 
-    <!-- Main application workspace -->
+    <!-- Application welcome view -->
 
 
-<!-- Main workspace -->
+<!-- DevOrbit welcome view -->
 
-<div id="workspace">
+<main id="welcome-view"
+      class="welcome-view"
+      aria-labelledby="welcome-title"
+      hidden>
+
+    <section class="welcome-content">
+
+        <div class="welcome-brand-icon"
+             aria-hidden="true">
+
+            <svg viewBox="0 0 64 64"
+                 fill="none">
+
+                <circle cx="32" cy="32" r="9"
+                        fill="currentColor"/>
+
+                <ellipse cx="32" cy="32"
+                         rx="29" ry="13"
+                         transform="rotate(-35 32 32)"
+                         stroke="currentColor"
+                         stroke-width="2"/>
+
+                <ellipse cx="32" cy="32"
+                         rx="29" ry="13"
+                         transform="rotate(35 32 32)"
+                         stroke="currentColor"
+                         stroke-width="2"/>
+
+            </svg>
+
+        </div>
+
+        <div class="welcome-heading">
+
+            <span class="welcome-eyebrow">
+                INTELLIGENT DEVOPS TERMINAL
+            </span>
+
+            <h1 id="welcome-title" tabindex="-1">
+                Welcome to DevOrbit
+            </h1>
+
+            <p>
+                Your terminals, projects and AI assistant.
+                Together in one workspace.
+            </p>
+
+        </div>
+
+        <div class="welcome-actions">
+
+            <button type="button"
+                    id="welcome-open-terminal"
+                    class="welcome-action">
+
+                <span class="welcome-action-icon"
+                      aria-hidden="true">
+
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.6"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <rect x="3" y="4"
+                              width="18" height="16"
+                              rx="3"/>
+
+                        <path d="m7 9 3 3-3 3"/>
+                        <path d="M13 15h4"/>
+
+                    </svg>
+
+                </span>
+
+                <span class="welcome-action-content">
+
+                    <strong>Open Terminal</strong>
+
+                    <span>
+                        Start a general-purpose terminal
+                        without creating a project.
+                    </span>
+
+                </span>
+
+                <span class="welcome-action-arrow"
+                      aria-hidden="true">
+                    ›
+                </span>
+
+            </button>
+
+            <button type="button"
+                    id="welcome-create-project"
+                    class="welcome-action"
+                    disabled>
+
+                <span class="welcome-action-icon"
+                      aria-hidden="true">
+
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.6"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+
+                        <path d="M12 10v7"/>
+                        <path d="M8.5 13.5h7"/>
+
+                    </svg>
+
+                </span>
+
+                <span class="welcome-action-content">
+
+                    <strong>Create Project Workspace</strong>
+
+                    <span>
+                        Organize terminals around a
+                        dedicated project directory.
+                    </span>
+
+                </span>
+
+                <span class="welcome-action-pending">
+                    Upcoming
+                </span>
+
+            </button>
+
+            <button type="button"
+                    id="welcome-open-project"
+                    class="welcome-action"
+                    disabled>
+
+                <span class="welcome-action-icon"
+                      aria-hidden="true">
+
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.6"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <path d="M3 19V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2"/>
+
+                        <path d="M3 19l3-9h16l-3 9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+
+                    </svg>
+
+                </span>
+
+                <span class="welcome-action-content">
+
+                    <strong>Open Existing Project</strong>
+
+                    <span>
+                        Return to a previously
+                        registered project workspace.
+                    </span>
+
+                </span>
+
+                <span class="welcome-action-pending">
+                    Upcoming
+                </span>
+
+            </button>
+
+        </div>
+
+        <p id="welcome-status"
+           class="welcome-status"
+           role="status"
+           aria-live="polite"
+           hidden>
+        </p>
+
+        <footer class="welcome-footer">
+
+            <span class="welcome-local-indicator"
+                  aria-hidden="true">
+            </span>
+
+            Local workspace
+
+            <span aria-hidden="true">·</span>
+
+            No account required
+
+        </footer>
+
+    </section>
+
+</main>
+
+    <!-- Persistent application workspace -->
+
+
+<!-- Persistent application workspace -->
+
+<div id="workspace" hidden>
 
     <!-- Terminal controller mounts its interface here -->
 
@@ -514,12 +730,16 @@
 
     <script src="./scripts/chat.js"></script>
     <script src="./scripts/ai-settings.js"></script>
-    <script src="./scripts/renderer.js"></script>
 
     <!-- Workspace controllers -->
 
     <script src="./scripts/terminal.js"></script>
     <script src="./scripts/workspace-layout.js"></script>
+    <script src="./scripts/view-manager.js"></script>
+
+    <!-- Application initialization -->
+
+    <script src="./scripts/renderer.js"></script>
 
 </body>
 

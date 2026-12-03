@@ -64,6 +64,7 @@
   let contextMenu = null;
   let renamingId = null;
   let statusError = null;
+  let initializationPromise = null;
 
   // DOM utilities
 
@@ -1666,6 +1667,13 @@
       requestAnimationFrame(() => {
         resizeFrame = null;
 
+        if (
+          disposed ||
+          terminalPane.closest('[hidden]')
+        ) {
+          return;
+        }
+
         renderGeometry();
 
         for (
@@ -1769,6 +1777,7 @@
       if (
         !disposed &&
         session &&
+        !terminalPane.closest('[hidden]') &&
         !session.container.hidden &&
         activeSessionId === id
       ) {
@@ -1886,11 +1895,12 @@
   ) {
     if (
       disposed ||
+      terminalPane.closest('[hidden]') ||
       creating ||
       selecting ||
       sessions.size >= MAX_TERMINALS
     ) {
-      return;
+      return false;
     }
 
     creating = true;
@@ -1907,7 +1917,7 @@
       );
 
       if (disposed) {
-        return;
+        return false;
       }
 
       createTerminalView(
@@ -1919,8 +1929,12 @@
         true
       );
 
+      return true;
+
     } catch (error) {
       showError(error);
+
+      return false;
 
     } finally {
       creating = false;
@@ -2781,6 +2795,9 @@
 
   function handleShortcut(event) {
     if (
+      disposed ||
+      terminalPane.closest('[hidden]') ||
+      document.querySelector('dialog[open]') ||
       event.isComposing ||
       event.repeat
     ) {
@@ -2871,7 +2888,38 @@
       createSession(options),
 
     selectSession: id =>
-      selectSession(id)
+      selectSession(id),
+
+    getSessionCount: () =>
+      sessions.size,
+
+    whenReady: async () => {
+      const ready = await initializationPromise;
+
+      if (!ready || disposed) {
+        throw new Error(
+          'Terminal workspace initialization failed.'
+        );
+      }
+
+      return true;
+    },
+
+    refreshLayout: () => {
+      if (
+        disposed ||
+        terminalPane.closest('[hidden]')
+      ) {
+        return;
+      }
+
+      applyLayout();
+    },
+
+    suspendView: () => {
+      closeContextMenu();
+      clearDragState();
+    }
   });
 
   // Renderer cleanup
@@ -2957,10 +3005,7 @@
         );
       }
 
-      if (!sessions.size) {
-        await createSession();
-
-      } else {
+      if (sessions.size) {
         const active =
           existing.find(
             session => session.active
@@ -2970,16 +3015,23 @@
           active?.id ||
           tabOrder[0],
 
-          true
+          false
         );
+
+      } else {
+        applyLayout();
       }
+
+      return true;
 
     } catch (error) {
       showError(error);
+
+      return false;
     }
   }
 
   updateStatus();
 
-  initialize();
+  initializationPromise = initialize();
 })();

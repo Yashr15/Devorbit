@@ -36,6 +36,14 @@
 
         <div class="workspace-toolbar-actions">
 
+            <button type="button"
+                    id="open-home"
+                    class="workspace-button"
+                    aria-controls="welcome-view"
+                    hidden>
+                Home
+            </button>
+
             <span id="toolbar-ai-status"
                   class="toolbar-ai-status"
                   role="status">
@@ -53,7 +61,8 @@
                     id="toggle-assistant"
                     class="workspace-button"
                     aria-controls="assistant-pane"
-                    aria-expanded="true">
+                    aria-expanded="true"
+                    hidden>
                 Hide AI
             </button>
 
@@ -61,7 +70,11 @@
 
     </header>
 
-    <!-- Main application workspace -->
+    <!-- Application welcome view -->
+
+    <!-- @include views/welcome.html -->
+
+    <!-- Persistent application workspace -->
 
     <!-- @include views/workspace.html -->
 
@@ -83,12 +96,16 @@
 
     <script src="./scripts/chat.js"></script>
     <script src="./scripts/ai-settings.js"></script>
-    <script src="./scripts/renderer.js"></script>
 
     <!-- Workspace controllers -->
 
     <script src="./scripts/terminal.js"></script>
     <script src="./scripts/workspace-layout.js"></script>
+    <script src="./scripts/view-manager.js"></script>
+
+    <!-- Application initialization -->
+
+    <script src="./scripts/renderer.js"></script>
 
 </body>
 

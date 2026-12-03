@@ -8,15 +8,15 @@
  *
  * 1. Application theme and global base styles
  * 2. Workspace layout and shared controls
- * 3. Terminal interface
- * 4. AI assistant interface
- * 5. Responsive and accessibility adjustments
- *
- * Preserve this order when introducing new modules.
+ * 3. Welcome interface
+ * 4. Terminal interface
+ * 5. AI assistant interface
+ * 6. Responsive and accessibility adjustments
  */
 
 @import url("./base.css");
 @import url("./workspace.css");
+@import url("./welcome.css");
 @import url("./terminal.css");
 @import url("./assistant.css");
 @import url("./responsive.css");

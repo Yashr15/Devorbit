@@ -2,7 +2,11 @@
 (() => {
     'use strict';
 
-    function initializeController(name, controller, dependencies) {
+    function initializeController(
+        name,
+        controller,
+        dependencies = []
+    ) {
         const missing = dependencies
             .filter(([, value]) => !value)
             .map(([label]) => label);
@@ -11,16 +15,30 @@
             console.error(
                 `[DevOrbit] ${name} unavailable: ${missing.join(', ')}`
             );
+
             return;
         }
 
         if (typeof controller?.init !== 'function') {
-            console.error(`[DevOrbit] ${name} controller unavailable.`);
+            console.error(
+                `[DevOrbit] ${name} controller unavailable.`
+            );
+
             return;
         }
 
         try {
-            controller.init();
+            const result = controller.init();
+
+            if (result?.catch) {
+                result.catch(error => {
+                    console.error(
+                        `[DevOrbit] ${name} initialization failed.`,
+                        error
+                    );
+                });
+            }
+
         } catch (error) {
             console.error(
                 `[DevOrbit] ${name} initialization failed.`,
@@ -29,12 +47,51 @@
         }
     }
 
-    initializeController('Chat', window.DevOrbitChat, [
-        ['Assistant bridge', window.devorbitAssistant],
-        ['Formatting utilities', window.DevOrbitUI]
-    ]);
+    // Initialize application navigation.
 
-    initializeController('AI settings', window.DevOrbitAISettings, [
-        ['AI configuration bridge', window.devorbitAI]
-    ]);
+    initializeController(
+        'View manager',
+        window.DevOrbitViewManager,
+        [
+            [
+                'Terminal controller',
+                window.DevOrbitTerminal
+            ],
+            [
+                'Workspace layout',
+                window.DevOrbitWorkspaceLayout
+            ]
+        ]
+    );
+
+    // Initialize the AI assistant.
+
+    initializeController(
+        'Chat',
+        window.DevOrbitChat,
+        [
+            [
+                'Assistant bridge',
+                window.devorbitAssistant
+            ],
+            [
+                'Formatting utilities',
+                window.DevOrbitUI
+            ]
+        ]
+    );
+
+    // Initialize provider configuration.
+
+    initializeController(
+        'AI settings',
+        window.DevOrbitAISettings,
+        [
+            [
+                'AI configuration bridge',
+                window.devorbitAI
+            ]
+        ]
+    );
+
 })();
