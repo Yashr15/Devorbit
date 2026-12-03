@@ -1,0 +1,167 @@
+
+<!-- AI provider settings -->
+
+<dialog id="ai-settings-dialog"
+        aria-labelledby="settings-title">
+
+    <header class="settings-header">
+
+        <h2 id="settings-title">AI Provider Settings</h2>
+
+        <button type="button"
+                id="close-ai-settings"
+                aria-label="Close settings"
+                title="Close settings">
+            &times;
+        </button>
+
+    </header>
+
+    <div class="settings-body">
+
+        <div class="settings-page-heading">
+
+            <h3>AI providers</h3>
+
+            <p>
+                Configure and manage your preferred AI services.
+                A valid provider configuration is required for AI features.
+            </p>
+
+        </div>
+
+        <div id="provider-catalog">
+
+            <h3 class="provider-group-heading">
+                Cloud providers
+            </h3>
+
+            <div id="cloud-provider-list"
+                 class="provider-catalog-list">
+            </div>
+
+            <h3 class="provider-group-heading">
+                Local and custom providers
+            </h3>
+
+            <div id="local-provider-list"
+                 class="provider-catalog-list">
+            </div>
+
+        </div>
+
+        <!-- Provider configuration form -->
+
+        <form id="ai-provider-form"
+              aria-labelledby="provider-form-title"
+              hidden>
+
+            <h3 id="provider-form-title">
+                Add AI provider
+            </h3>
+
+            <select id="provider-type"
+                    aria-label="Provider type"
+                    hidden
+                    disabled>
+
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="ollama">Ollama</option>
+                <option value="custom">Custom provider</option>
+
+            </select>
+
+            <label for="provider-name">
+                Display name
+            </label>
+
+            <input id="provider-name"
+                   type="text"
+                   maxlength="120"
+                   autocomplete="off"
+                   required>
+
+            <label for="provider-model">
+                Model identifier
+            </label>
+
+            <input id="provider-model"
+                   type="text"
+                   maxlength="200"
+                   placeholder="Enter exact model identifier"
+                   autocomplete="off"
+                   spellcheck="false"
+                   required>
+
+            <div id="provider-url-field" hidden>
+
+                <label for="provider-url">
+                    Base URL
+                </label>
+
+                <input id="provider-url"
+                       type="url"
+                       maxlength="2048"
+                       placeholder="https://provider.example/v1"
+                       autocomplete="off"
+                       spellcheck="false">
+
+            </div>
+
+            <label for="provider-key">
+                API key
+            </label>
+
+            <div class="provider-key-wrapper">
+
+                <input id="provider-key"
+                       type="password"
+                       maxlength="8192"
+                       autocomplete="off"
+                       spellcheck="false"
+                       aria-describedby="provider-key-hint">
+
+                <button type="button"
+                        id="toggle-provider-key"
+                        aria-label="Toggle API key visibility"
+                        aria-pressed="false">
+                    Show
+                </button>
+
+            </div>
+
+            <small id="provider-key-hint">
+                API credentials are stored using local encryption.
+            </small>
+
+            <div class="provider-form-actions">
+
+                <button type="button"
+                        id="cancel-provider-form">
+                    Cancel
+                </button>
+
+                <button type="submit"
+                        class="primary-button">
+                    Save provider
+                </button>
+
+            </div>
+
+        </form>
+
+        <div id="ai-settings-message"
+             role="status"
+             aria-live="polite">
+        </div>
+
+        <div class="settings-security-note">
+            AI requests are sent to your configured provider.
+            Terminal error context is included when applicable.
+        </div>
+
+    </div>
+
+</dialog>

@@ -1,0 +1,243 @@
+
+<!-- AI assistant -->
+
+<aside id="assistant-pane"
+       aria-label="AI assistant">
+
+    <header class="panel-header">
+
+        <div class="assistant-heading">
+
+            <h1 class="brand">DevOrbit AI</h1>
+
+            <div id="ai-connection-status"
+                 class="connection-status"
+                 data-state="loading"
+                 role="status">
+                Checking configuration...
+            </div>
+
+        </div>
+
+        <div class="assistant-header-actions">
+
+            <button type="button"
+                    id="open-ai-settings"
+                    class="ai-settings-button"
+                    title="AI provider settings"
+                    aria-label="AI provider settings">
+
+                <svg width="18"
+                     height="18"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     aria-hidden="true">
+
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <circle cx="12" cy="12" r="7"></circle>
+
+                    <path d="M12 2v3 M12 19v3
+                             M2 12h3 M19 12h3
+                             M5 5l2 2 M17 17l2 2
+                             M5 19l2-2 M17 7l2-2">
+                    </path>
+
+                </svg>
+
+            </button>
+
+            <button type="button"
+                    id="close-assistant"
+                    class="ai-settings-button"
+                    title="Hide assistant"
+                    aria-label="Hide assistant">
+                &times;
+            </button>
+
+        </div>
+
+    </header>
+
+    <!-- Automatic analysis controls -->
+
+    <div class="ai-control-bar">
+
+        <label class="ai-switch-label"
+               for="auto-analysis-toggle">
+
+            <span>Automatic error analysis</span>
+
+            <input type="checkbox"
+                   id="auto-analysis-toggle"
+                   class="ai-switch"
+                   disabled>
+
+        </label>
+
+        <div id="ai-control-message"
+             role="status"
+             aria-live="polite">
+        </div>
+
+    </div>
+
+    <!-- Chat messages and automatic error cards -->
+
+    <section id="explanations"
+             aria-label="AI conversation"
+             role="log"
+             aria-live="polite"
+             aria-relevant="additions text">
+
+        <div class="empty-state assistant-welcome">
+
+            <div class="welcome-logo"
+                 aria-hidden="true">
+
+                <svg width="48"
+                     height="48"
+                     viewBox="0 0 48 48"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8">
+
+                    <circle cx="24"
+                            cy="24"
+                            r="5"
+                            fill="currentColor"
+                            stroke="none">
+                    </circle>
+
+                    <ellipse cx="24"
+                             cy="24"
+                             rx="21"
+                             ry="10"
+                             transform="rotate(-40 24 24)">
+                    </ellipse>
+
+                    <ellipse cx="24"
+                             cy="24"
+                             rx="21"
+                             ry="10"
+                             transform="rotate(40 24 24)">
+                    </ellipse>
+
+                </svg>
+
+            </div>
+
+            <h2>Your AI assistant</h2>
+
+            <p>
+                Understand terminal errors, explore commands
+                and get help with your development workflow.
+            </p>
+
+            <button type="button"
+                    id="welcome-configure-ai"
+                    class="welcome-configure-button">
+                Configure AI provider
+            </button>
+
+        </div>
+
+    </section>
+
+    <!-- Manual chat composer -->
+
+    <div class="composer-container">
+
+        <form id="ask-form"
+              class="ai-composer"
+              aria-busy="false">
+
+            <textarea id="ask-input"
+                      rows="1"
+                      maxlength="2000"
+                      placeholder="Ask anything..."
+                      aria-label="Message DevOrbit AI"
+                      autocomplete="off"
+                      spellcheck="true"
+                      disabled></textarea>
+
+            <div class="composer-toolbar">
+
+                <div class="composer-model">
+
+                    <select id="ai-model-select"
+                            aria-label="Select AI model"
+                            disabled>
+
+                        <option value="">Select model</option>
+
+                    </select>
+
+                </div>
+
+                <label class="composer-context-label"
+                       title="Include the active terminal's latest detected error">
+
+                    <input type="checkbox"
+                           id="chat-include-context"
+                           disabled>
+
+                    <svg width="14"
+                         height="14"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.8"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
+
+                        <path d="m4 6 6 6-6 6"></path>
+                        <path d="M13 18h7"></path>
+
+                    </svg>
+
+                    <span>Context</span>
+
+                </label>
+
+                <div class="composer-spacer"></div>
+
+                <button type="submit"
+                        id="ask-send-button"
+                        class="composer-send-button"
+                        title="Send message"
+                        aria-label="Send message"
+                        disabled>
+
+                    <svg class="send-icon"
+                         width="18"
+                         height="18"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
+
+                        <path d="M12 19V5 M5 12l7-7 7 7"></path>
+
+                    </svg>
+
+                    <span class="send-spinner"
+                          aria-hidden="true"></span>
+
+                </button>
+
+            </div>
+
+        </form>
+
+        <div id="model-label" hidden></div>
+
+    </div>
+
+</aside>

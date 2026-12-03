@@ -1,0 +1,95 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>DevOrbit | Intelligent DevOps Terminal</title>
+
+    <!-- Terminal stylesheet -->
+
+    <link rel="stylesheet"
+          href="../../node_modules/@xterm/xterm/css/xterm.css">
+
+    <!-- Application stylesheets -->
+
+    <link rel="stylesheet" href="./styles/styles.css">
+    <link rel="stylesheet" href="./styles/ai-settings.css">
+
+</head>
+
+<body>
+
+    <!-- Application toolbar -->
+
+    <header class="workspace-toolbar">
+
+        <div class="workspace-brand">
+            <span class="workspace-brand-dot"
+                  aria-hidden="true"></span>
+            <span>DevOrbit</span>
+        </div>
+
+        <div class="workspace-toolbar-actions">
+
+            <span id="toolbar-ai-status"
+                  class="toolbar-ai-status"
+                  role="status">
+                Auto AI: Unknown
+            </span>
+
+            <button type="button"
+                    id="open-global-settings"
+                    class="workspace-button"
+                    aria-label="Open AI provider settings">
+                Settings
+            </button>
+
+            <button type="button"
+                    id="toggle-assistant"
+                    class="workspace-button"
+                    aria-controls="assistant-pane"
+                    aria-expanded="true">
+                Hide AI
+            </button>
+
+        </div>
+
+    </header>
+
+    <!-- Main application workspace -->
+
+    <!-- @include views/workspace.html -->
+
+    <!-- AI provider settings dialog -->
+
+    <!-- @include components/ai-settings.html -->
+
+    <!-- Terminal libraries -->
+
+    <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+    <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+
+    <!-- Shared frontend utilities -->
+
+    <script src="./scripts/formatting.js"></script>
+    <script src="./scripts/terminal-layout.js"></script>
+
+    <!-- AI controllers -->
+
+    <script src="./scripts/chat.js"></script>
+    <script src="./scripts/ai-settings.js"></script>
+    <script src="./scripts/renderer.js"></script>
+
+    <!-- Workspace controllers -->
+
+    <script src="./scripts/terminal.js"></script>
+    <script src="./scripts/workspace-layout.js"></script>
+
+</body>
+
+</html>

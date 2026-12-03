@@ -8,9 +8,17 @@
   "main": "src/main/index.js",
   "scripts": {
     "postinstall": "electron-rebuild -f -w better-sqlite3,node-pty",
+    "build:frontend": "node scripts/build-frontend.js",
+    "check:frontend": "node scripts/build-frontend.js --check",
+    "prestart": "npm run build:frontend",
     "start": "electron .",
+    "prepack:win": "npm run build:frontend",
     "pack:win": "electron-builder --win --x64 --dir --publish never",
-    "dist:win": "electron-builder --win nsis --x64 --publish never"
+    "predist:win": "npm run build:frontend",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "test:ai": "node --test src/assistant/test/assistant.test.js",
+    "test:database": "node --test src/database/test/database.test.js src/database/test/workspace.test.js",
+    "test": "npm run test:ai && npm run test:database"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -34,6 +42,9 @@
     "files": [
       "src/**/*",
       "package.json",
+      "!src/frontend/app.html",
+      "!src/frontend/components/**",
+      "!src/frontend/views/**",
       "!src/**/test/**",
       "!src/**/*.test.js",
       "!src/**/.env*",

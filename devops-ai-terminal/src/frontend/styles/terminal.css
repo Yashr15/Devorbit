@@ -1,0 +1,366 @@
+
+/* ==========================================
+   TERMINAL TAB TOOLBAR
+   ========================================== */
+
+.terminal-tab-toolbar {
+    display: flex;
+    align-items: center;
+    flex: 0 0 39px;
+
+    min-width: 0;
+    padding: 0 6px;
+    gap: 4px;
+
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.terminal-tab-list {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+
+    height: 100%;
+    min-width: 0;
+    gap: 3px;
+
+    overflow-x: auto;
+    overflow-y: hidden;
+
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+.terminal-tab {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+
+    min-width: 105px;
+    max-width: 220px;
+    height: 30px;
+
+    padding: 0 3px;
+    gap: 2px;
+
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+
+.terminal-tab:hover {
+    background: var(--surface-raised);
+}
+
+.terminal-tab.is-visible {
+    border-color: var(--border);
+}
+
+.terminal-tab.is-active {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+}
+
+.terminal-tab.is-exited {
+    opacity: 0.65;
+}
+
+.terminal-tab.is-closing {
+    opacity: 0.45;
+}
+
+.terminal-tab-select {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+
+    min-width: 0;
+    height: 100%;
+    padding: 0 5px;
+    gap: 7px;
+
+    background: transparent;
+    border: 0;
+
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: left;
+}
+
+.terminal-tab.is-active .terminal-tab-select {
+    color: var(--text);
+}
+
+.terminal-tab-icon {
+    flex-shrink: 0;
+
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.terminal-tab.is-active .terminal-tab-icon {
+    color: var(--accent);
+}
+
+.terminal-tab-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+
+/* ==========================================
+   TERMINAL TOOLBAR BUTTONS
+   ========================================== */
+
+.terminal-tab-close,
+.terminal-add-button,
+.terminal-layout-button {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+
+    padding: 0;
+
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+
+    color: var(--text-muted);
+    line-height: 1;
+}
+
+.terminal-tab-close {
+    width: 21px;
+    height: 21px;
+    font-size: 17px;
+}
+
+.terminal-add-button {
+    width: 28px;
+    height: 28px;
+    font-size: 21px;
+}
+
+.terminal-layout-button {
+    width: 28px;
+    height: 28px;
+    font-size: 17px;
+}
+
+.terminal-tab-close:hover:not(:disabled) {
+    background: #42303d;
+    color: var(--danger);
+}
+
+.terminal-add-button:hover:not(:disabled),
+.terminal-layout-button:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--accent);
+}
+
+.terminal-layout-button[aria-pressed="true"] {
+    background: var(--surface-hover);
+    color: var(--accent);
+}
+
+.terminal-split-controls {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+
+    margin-left: auto;
+    padding-left: 6px;
+    gap: 4px;
+
+    border-left: 1px solid var(--border);
+}
+
+
+/* ==========================================
+   INLINE TAB RENAMING
+   ========================================== */
+
+.terminal-rename-input {
+    flex: 1 1 auto;
+
+    width: 120px;
+    min-width: 0;
+    height: 24px;
+
+    padding: 3px 5px;
+
+    background: var(--bg);
+    border: 1px solid var(--focus);
+    border-radius: 4px;
+
+    color: var(--text);
+    font-size: 12px;
+}
+
+
+/* ==========================================
+   TERMINAL SESSION GEOMETRY
+   ========================================== */
+
+.terminal-session-viewport {
+    position: relative;
+    flex: 1 1 0;
+
+    min-width: 0;
+    min-height: 0;
+
+    background: var(--bg);
+    overflow: hidden;
+}
+
+/*
+ * Position and dimensions are assigned by terminal.js.
+ * Do not introduce independent CSS split calculations.
+ */
+
+.terminal-session-view {
+    position: absolute;
+
+    min-width: 0;
+    min-height: 0;
+    padding: 8px;
+
+    border: 1px solid transparent;
+    overflow: hidden;
+}
+
+.terminal-session-view.is-focused-terminal,
+.terminal-session-view.is-active {
+    border-color: var(--border-strong);
+}
+
+.terminal-session-view .xterm {
+    width: 100%;
+    height: 100%;
+}
+
+/*
+ * xterm manages its own scrolling, input and canvas.
+ * Avoid overriding its internal positioning.
+ */
+
+
+/* ==========================================
+   RECURSIVE SPLIT DIVIDERS
+   ========================================== */
+
+.terminal-nested-divider,
+.terminal-split-divider {
+    position: absolute;
+    z-index: 10;
+
+    background: var(--border-strong);
+    touch-action: none;
+    user-select: none;
+}
+
+.terminal-nested-divider[data-direction="vertical"],
+.terminal-split-divider[data-direction="vertical"] {
+    cursor: col-resize;
+}
+
+.terminal-nested-divider[data-direction="horizontal"],
+.terminal-split-divider[data-direction="horizontal"] {
+    cursor: row-resize;
+}
+
+.terminal-nested-divider:hover,
+.terminal-nested-divider:focus-visible,
+.terminal-nested-divider.is-dragging,
+.terminal-split-divider:hover,
+.terminal-split-divider:focus-visible,
+.terminal-split-divider.is-dragging {
+    background: var(--focus);
+}
+
+.split-resizing,
+.split-resizing * {
+    user-select: none !important;
+}
+
+
+/* ==========================================
+   TERMINAL DRAG AND DROP
+   ========================================== */
+
+.terminal-drop-preview {
+    position: absolute;
+    z-index: 20;
+
+    background: #7aa2f72b;
+    border: 1px solid var(--focus);
+    border-radius: 4px;
+
+    pointer-events: none;
+}
+
+
+/* ==========================================
+   TERMINAL SESSION STATUS
+   ========================================== */
+
+.terminal-session-status {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+
+    min-width: 0;
+    min-height: 25px;
+
+    padding: 4px 10px;
+
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+
+    color: var(--text-muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.terminal-session-status[data-error="true"] {
+    color: var(--danger);
+}
+
+
+/* ==========================================
+   EMPTY TERMINAL WORKSPACE
+   ========================================== */
+
+.terminal-empty-state {
+    position: absolute;
+    inset: 0;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    padding: 20px;
+    gap: 12px;
+
+    text-align: center;
+}
+
+.terminal-empty-state h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.terminal-empty-state p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}

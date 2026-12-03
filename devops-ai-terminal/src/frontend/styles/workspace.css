@@ -1,0 +1,167 @@
+
+/* ==========================================
+   APPLICATION TOOLBAR
+   ========================================== */
+
+.workspace-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    flex: 0 0 42px;
+    min-width: 0;
+    padding: 0 12px;
+    gap: 12px;
+
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.workspace-brand {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.025em;
+}
+
+.workspace-brand-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.workspace-toolbar-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 8px;
+}
+
+.toolbar-ai-status {
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.toolbar-ai-status[data-enabled="true"] {
+    color: var(--success);
+}
+
+/* ==========================================
+   SHARED APPLICATION BUTTONS
+   ========================================== */
+
+.workspace-button,
+.welcome-configure-button,
+.terminal-empty-button,
+.chat-action-button,
+.copy-button {
+    padding: 6px 10px;
+
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.workspace-button:hover:not(:disabled),
+.welcome-configure-button:hover:not(:disabled),
+.terminal-empty-button:hover:not(:disabled),
+.chat-action-button:hover:not(:disabled),
+.copy-button:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+/* ==========================================
+   MAIN WORKSPACE
+   ========================================== */
+
+#workspace {
+    --assistant-width: 420px;
+
+    display: flex;
+    flex: 1 1 0;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#terminal-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+
+    min-width: 0;
+    min-height: 0;
+
+    background: var(--bg);
+    overflow: hidden;
+}
+
+#assistant-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 var(--assistant-width);
+
+    width: var(--assistant-width);
+    min-width: 0;
+    min-height: 0;
+
+    background: var(--surface);
+    overflow: hidden;
+}
+
+/* ==========================================
+   WORKSPACE DIVIDER AND RESIZING
+   ========================================== */
+
+#workspace-divider {
+    position: relative;
+    flex: 0 0 5px;
+    width: 5px;
+
+    background: var(--border);
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 5;
+}
+
+#workspace-divider:hover,
+#workspace-divider:focus-visible,
+#workspace.resizing #workspace-divider {
+    background: var(--focus);
+}
+
+#workspace-divider::after {
+    content: "";
+    position: absolute;
+    inset: 0 -2px;
+}
+
+body.workspace-resizing,
+body.workspace-resizing * {
+    cursor: col-resize !important;
+    user-select: none !important;
+}
+
+/* ==========================================
+   ASSISTANT VISIBILITY
+   ========================================== */
+
+#workspace.assistant-hidden > #assistant-pane,
+#workspace.assistant-hidden > #workspace-divider {
+    display: none;
+}

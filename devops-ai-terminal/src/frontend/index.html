@@ -1,17 +1,25 @@
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>DevOrbit | Intelligent DevOps Terminal</title>
+
+    <!-- Terminal stylesheet -->
 
     <link rel="stylesheet"
           href="../../node_modules/@xterm/xterm/css/xterm.css">
 
+    <!-- Application stylesheets -->
+
     <link rel="stylesheet" href="./styles/styles.css">
     <link rel="stylesheet" href="./styles/ai-settings.css">
+
 </head>
 
 <body>
@@ -21,7 +29,8 @@
     <header class="workspace-toolbar">
 
         <div class="workspace-brand">
-            <span class="workspace-brand-dot" aria-hidden="true"></span>
+            <span class="workspace-brand-dot"
+                  aria-hidden="true"></span>
             <span>DevOrbit</span>
         </div>
 
@@ -52,431 +61,444 @@
 
     </header>
 
-    <!-- Main workspace -->
+    <!-- Main application workspace -->
 
-    <div id="workspace">
 
-        <!-- Terminal controller mounts its interface here -->
+<!-- Main workspace -->
 
-        <main id="terminal-pane"
-              aria-label="Terminal workspace">
-        </main>
+<div id="workspace">
 
-        <!-- Resizable workspace divider -->
+    <!-- Terminal controller mounts its interface here -->
 
-        <div id="workspace-divider"
-             role="separator"
-             aria-label="Resize assistant panel"
-             aria-orientation="vertical"
-             aria-controls="assistant-pane"
-             tabindex="0">
+    <main id="terminal-pane"
+          aria-label="Terminal workspace">
+    </main>
+
+    <!-- Resizable workspace divider -->
+
+    <div id="workspace-divider"
+         role="separator"
+         aria-label="Resize assistant panel"
+         aria-orientation="vertical"
+         aria-controls="assistant-pane"
+         tabindex="0">
+    </div>
+
+
+<!-- AI assistant -->
+
+<aside id="assistant-pane"
+       aria-label="AI assistant">
+
+    <header class="panel-header">
+
+        <div class="assistant-heading">
+
+            <h1 class="brand">DevOrbit AI</h1>
+
+            <div id="ai-connection-status"
+                 class="connection-status"
+                 data-state="loading"
+                 role="status">
+                Checking configuration...
+            </div>
+
         </div>
 
-        <!-- AI assistant -->
+        <div class="assistant-header-actions">
 
-        <aside id="assistant-pane"
-               aria-label="AI assistant">
+            <button type="button"
+                    id="open-ai-settings"
+                    class="ai-settings-button"
+                    title="AI provider settings"
+                    aria-label="AI provider settings">
 
-            <header class="panel-header">
-
-                <div class="assistant-heading">
-
-                    <h1 class="brand">DevOrbit AI</h1>
-
-                    <div id="ai-connection-status"
-                         class="connection-status"
-                         data-state="loading"
-                         role="status">
-                        Checking configuration...
-                    </div>
-
-                </div>
-
-                <div class="assistant-header-actions">
-
-                    <button type="button"
-                            id="open-ai-settings"
-                            class="ai-settings-button"
-                            title="AI provider settings"
-                            aria-label="AI provider settings">
-
-                        <svg width="18"
-                             height="18"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.7"
-                             stroke-linecap="round"
-                             aria-hidden="true">
-
-                            <circle cx="12" cy="12" r="3"></circle>
-                            <circle cx="12" cy="12" r="7"></circle>
-
-                            <path d="M12 2v3 M12 19v3
-                                     M2 12h3 M19 12h3
-                                     M5 5l2 2 M17 17l2 2
-                                     M5 19l2-2 M17 7l2-2">
-                            </path>
-
-                        </svg>
-
-                    </button>
-
-                    <button type="button"
-                            id="close-assistant"
-                            class="ai-settings-button"
-                            title="Hide assistant"
-                            aria-label="Hide assistant">
-                        &times;
-                    </button>
-
-                </div>
-
-            </header>
-
-            <!-- Automatic analysis controls -->
-
-            <div class="ai-control-bar">
-
-                <label class="ai-switch-label"
-                       for="auto-analysis-toggle">
-
-                    <span>Automatic error analysis</span>
-
-                    <input type="checkbox"
-                           id="auto-analysis-toggle"
-                           class="ai-switch"
-                           disabled>
-
-                </label>
-
-                <div id="ai-control-message"
-                     role="status"
-                     aria-live="polite">
-                </div>
-
-            </div>
-
-            <!-- Chat messages and automatic error cards -->
-
-            <section id="explanations"
-                     aria-label="AI conversation"
-                     role="log"
-                     aria-live="polite"
-                     aria-relevant="additions text">
-
-                <div class="empty-state assistant-welcome">
-
-                    <div class="welcome-logo"
-                         aria-hidden="true">
-
-                        <svg width="48"
-                             height="48"
-                             viewBox="0 0 48 48"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.8">
-
-                            <circle cx="24"
-                                    cy="24"
-                                    r="5"
-                                    fill="currentColor"
-                                    stroke="none">
-                            </circle>
-
-                            <ellipse cx="24"
-                                     cy="24"
-                                     rx="21"
-                                     ry="10"
-                                     transform="rotate(-40 24 24)">
-                            </ellipse>
-
-                            <ellipse cx="24"
-                                     cy="24"
-                                     rx="21"
-                                     ry="10"
-                                     transform="rotate(40 24 24)">
-                            </ellipse>
-
-                        </svg>
-
-                    </div>
-
-                    <h2>Your AI assistant</h2>
-
-                    <p>
-                        Understand terminal errors, explore commands
-                        and get help with your development workflow.
-                    </p>
-
-                    <button type="button"
-                            id="welcome-configure-ai"
-                            class="welcome-configure-button">
-                        Configure AI provider
-                    </button>
-
-                </div>
-
-            </section>
-
-
-<!-- Manual chat composer -->
-
-<div class="composer-container">
-
-    <form id="ask-form"
-          class="ai-composer"
-          aria-busy="false">
-
-        <textarea id="ask-input"
-                  rows="1"
-                  maxlength="2000"
-                  placeholder="Ask anything..."
-                  aria-label="Message DevOrbit AI"
-                  autocomplete="off"
-                  spellcheck="true"
-                  disabled></textarea>
-
-        <div class="composer-toolbar">
-
-            <div class="composer-model">
-                <select id="ai-model-select"
-                        aria-label="Select AI model"
-                        disabled>
-                    <option value="">Select model</option>
-                </select>
-            </div>
-
-            <label class="composer-context-label"
-                   title="Include the active terminal's latest detected error">
-
-                <input type="checkbox"
-                       id="chat-include-context"
-                       disabled>
-
-                <svg width="14"
-                     height="14"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="1.8"
-                     stroke-linecap="round"
-                     stroke-linejoin="round"
-                     aria-hidden="true">
-                    <path d="m4 6 6 6-6 6"></path>
-                    <path d="M13 18h7"></path>
-                </svg>
-
-                <span>Context</span>
-
-            </label>
-
-            <div class="composer-spacer"></div>
-
-            <button type="submit"
-                    id="ask-send-button"
-                    class="composer-send-button"
-                    title="Send message"
-                    aria-label="Send message"
-                    disabled>
-
-                <svg class="send-icon"
-                     width="18"
+                <svg width="18"
                      height="18"
                      viewBox="0 0 24 24"
                      fill="none"
                      stroke="currentColor"
-                     stroke-width="2"
+                     stroke-width="1.7"
                      stroke-linecap="round"
-                     stroke-linejoin="round"
                      aria-hidden="true">
-                    <path d="M12 19V5 M5 12l7-7 7 7"></path>
-                </svg>
 
-                <span class="send-spinner"
-                      aria-hidden="true"></span>
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <circle cx="12" cy="12" r="7"></circle>
+
+                    <path d="M12 2v3 M12 19v3
+                             M2 12h3 M19 12h3
+                             M5 5l2 2 M17 17l2 2
+                             M5 19l2-2 M17 7l2-2">
+                    </path>
+
+                </svg>
 
             </button>
 
-        </div>
-
-    </form>
-
-    <div id="model-label" hidden></div>
-
-</div>
-
-
-        </aside>
-
-    </div>
-
-    <!-- AI provider settings -->
-
-    <dialog id="ai-settings-dialog"
-            aria-labelledby="settings-title">
-
-        <header class="settings-header">
-
-            <h2 id="settings-title">AI Provider Settings</h2>
-
             <button type="button"
-                    id="close-ai-settings"
-                    aria-label="Close settings"
-                    title="Close settings">
+                    id="close-assistant"
+                    class="ai-settings-button"
+                    title="Hide assistant"
+                    aria-label="Hide assistant">
                 &times;
             </button>
 
-        </header>
+        </div>
 
-        <div class="settings-body">
+    </header>
 
-            <div class="settings-page-heading">
+    <!-- Automatic analysis controls -->
 
-                <h3>AI providers</h3>
+    <div class="ai-control-bar">
 
-                <p>
-                    Configure and manage your preferred AI services.
-                    A valid provider configuration is required for AI features.
-                </p>
+        <label class="ai-switch-label"
+               for="auto-analysis-toggle">
+
+            <span>Automatic error analysis</span>
+
+            <input type="checkbox"
+                   id="auto-analysis-toggle"
+                   class="ai-switch"
+                   disabled>
+
+        </label>
+
+        <div id="ai-control-message"
+             role="status"
+             aria-live="polite">
+        </div>
+
+    </div>
+
+    <!-- Chat messages and automatic error cards -->
+
+    <section id="explanations"
+             aria-label="AI conversation"
+             role="log"
+             aria-live="polite"
+             aria-relevant="additions text">
+
+        <div class="empty-state assistant-welcome">
+
+            <div class="welcome-logo"
+                 aria-hidden="true">
+
+                <svg width="48"
+                     height="48"
+                     viewBox="0 0 48 48"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8">
+
+                    <circle cx="24"
+                            cy="24"
+                            r="5"
+                            fill="currentColor"
+                            stroke="none">
+                    </circle>
+
+                    <ellipse cx="24"
+                             cy="24"
+                             rx="21"
+                             ry="10"
+                             transform="rotate(-40 24 24)">
+                    </ellipse>
+
+                    <ellipse cx="24"
+                             cy="24"
+                             rx="21"
+                             ry="10"
+                             transform="rotate(40 24 24)">
+                    </ellipse>
+
+                </svg>
 
             </div>
 
-            <div id="provider-catalog">
+            <h2>Your AI assistant</h2>
 
-                <h3 class="provider-group-heading">
-                    Cloud providers
-                </h3>
+            <p>
+                Understand terminal errors, explore commands
+                and get help with your development workflow.
+            </p>
 
-                <div id="cloud-provider-list"
-                     class="provider-catalog-list">
+            <button type="button"
+                    id="welcome-configure-ai"
+                    class="welcome-configure-button">
+                Configure AI provider
+            </button>
+
+        </div>
+
+    </section>
+
+    <!-- Manual chat composer -->
+
+    <div class="composer-container">
+
+        <form id="ask-form"
+              class="ai-composer"
+              aria-busy="false">
+
+            <textarea id="ask-input"
+                      rows="1"
+                      maxlength="2000"
+                      placeholder="Ask anything..."
+                      aria-label="Message DevOrbit AI"
+                      autocomplete="off"
+                      spellcheck="true"
+                      disabled></textarea>
+
+            <div class="composer-toolbar">
+
+                <div class="composer-model">
+
+                    <select id="ai-model-select"
+                            aria-label="Select AI model"
+                            disabled>
+
+                        <option value="">Select model</option>
+
+                    </select>
+
                 </div>
 
-                <h3 class="provider-group-heading">
-                    Local and custom providers
-                </h3>
+                <label class="composer-context-label"
+                       title="Include the active terminal's latest detected error">
 
-                <div id="local-provider-list"
-                     class="provider-catalog-list">
-                </div>
+                    <input type="checkbox"
+                           id="chat-include-context"
+                           disabled>
 
-            </div>
+                    <svg width="14"
+                         height="14"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.8"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
 
-            <!-- Provider configuration form -->
+                        <path d="m4 6 6 6-6 6"></path>
+                        <path d="M13 18h7"></path>
 
-            <form id="ai-provider-form"
-                  aria-labelledby="provider-form-title"
-                  hidden>
+                    </svg>
 
-                <h3 id="provider-form-title">
-                    Add AI provider
-                </h3>
+                    <span>Context</span>
 
-                <select id="provider-type"
-                        aria-label="Provider type"
-                        hidden
+                </label>
+
+                <div class="composer-spacer"></div>
+
+                <button type="submit"
+                        id="ask-send-button"
+                        class="composer-send-button"
+                        title="Send message"
+                        aria-label="Send message"
                         disabled>
 
-                    <option value="gemini">Google Gemini</option>
-                    <option value="openai">OpenAI</option>
-                    <option value="anthropic">Anthropic</option>
-                    <option value="ollama">Ollama</option>
-                    <option value="custom">Custom provider</option>
+                    <svg class="send-icon"
+                         width="18"
+                         height="18"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
 
-                </select>
+                        <path d="M12 19V5 M5 12l7-7 7 7"></path>
 
-                <label for="provider-name">
-                    Display name
-                </label>
+                    </svg>
 
-                <input id="provider-name"
-                       type="text"
-                       maxlength="120"
-                       autocomplete="off"
-                       required>
+                    <span class="send-spinner"
+                          aria-hidden="true"></span>
 
-                <label for="provider-model">
-                    Model identifier
-                </label>
+                </button>
 
-                <input id="provider-model"
-                       type="text"
-                       maxlength="200"
-                       placeholder="Enter exact model identifier"
-                       autocomplete="off"
-                       spellcheck="false"
-                       required>
-
-                <div id="provider-url-field" hidden>
-
-                    <label for="provider-url">
-                        Base URL
-                    </label>
-
-                    <input id="provider-url"
-                           type="url"
-                           maxlength="2048"
-                           placeholder="https://provider.example/v1"
-                           autocomplete="off"
-                           spellcheck="false">
-
-                </div>
-
-                <label for="provider-key">
-                    API key
-                </label>
-
-                <div class="provider-key-wrapper">
-
-                    <input id="provider-key"
-                           type="password"
-                           maxlength="8192"
-                           autocomplete="off"
-                           spellcheck="false"
-                           aria-describedby="provider-key-hint">
-
-                    <button type="button"
-                            id="toggle-provider-key"
-                            aria-label="Toggle API key visibility"
-                            aria-pressed="false">
-                        Show
-                    </button>
-
-                </div>
-
-                <small id="provider-key-hint">
-                    API credentials are stored using local encryption.
-                </small>
-
-                <div class="provider-form-actions">
-
-                    <button type="button"
-                            id="cancel-provider-form">
-                        Cancel
-                    </button>
-
-                    <button type="submit"
-                            class="primary-button">
-                        Save provider
-                    </button>
-
-                </div>
-
-            </form>
-
-            <div id="ai-settings-message"
-                 role="status"
-                 aria-live="polite">
             </div>
 
-            <div class="settings-security-note">
-                AI requests are sent to your configured provider.
-                Terminal error context is included when applicable.
+        </form>
+
+        <div id="model-label" hidden></div>
+
+    </div>
+
+</aside>
+
+</div>
+
+    <!-- AI provider settings dialog -->
+
+
+<!-- AI provider settings -->
+
+<dialog id="ai-settings-dialog"
+        aria-labelledby="settings-title">
+
+    <header class="settings-header">
+
+        <h2 id="settings-title">AI Provider Settings</h2>
+
+        <button type="button"
+                id="close-ai-settings"
+                aria-label="Close settings"
+                title="Close settings">
+            &times;
+        </button>
+
+    </header>
+
+    <div class="settings-body">
+
+        <div class="settings-page-heading">
+
+            <h3>AI providers</h3>
+
+            <p>
+                Configure and manage your preferred AI services.
+                A valid provider configuration is required for AI features.
+            </p>
+
+        </div>
+
+        <div id="provider-catalog">
+
+            <h3 class="provider-group-heading">
+                Cloud providers
+            </h3>
+
+            <div id="cloud-provider-list"
+                 class="provider-catalog-list">
+            </div>
+
+            <h3 class="provider-group-heading">
+                Local and custom providers
+            </h3>
+
+            <div id="local-provider-list"
+                 class="provider-catalog-list">
             </div>
 
         </div>
 
-    </dialog>
+        <!-- Provider configuration form -->
+
+        <form id="ai-provider-form"
+              aria-labelledby="provider-form-title"
+              hidden>
+
+            <h3 id="provider-form-title">
+                Add AI provider
+            </h3>
+
+            <select id="provider-type"
+                    aria-label="Provider type"
+                    hidden
+                    disabled>
+
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="ollama">Ollama</option>
+                <option value="custom">Custom provider</option>
+
+            </select>
+
+            <label for="provider-name">
+                Display name
+            </label>
+
+            <input id="provider-name"
+                   type="text"
+                   maxlength="120"
+                   autocomplete="off"
+                   required>
+
+            <label for="provider-model">
+                Model identifier
+            </label>
+
+            <input id="provider-model"
+                   type="text"
+                   maxlength="200"
+                   placeholder="Enter exact model identifier"
+                   autocomplete="off"
+                   spellcheck="false"
+                   required>
+
+            <div id="provider-url-field" hidden>
+
+                <label for="provider-url">
+                    Base URL
+                </label>
+
+                <input id="provider-url"
+                       type="url"
+                       maxlength="2048"
+                       placeholder="https://provider.example/v1"
+                       autocomplete="off"
+                       spellcheck="false">
+
+            </div>
+
+            <label for="provider-key">
+                API key
+            </label>
+
+            <div class="provider-key-wrapper">
+
+                <input id="provider-key"
+                       type="password"
+                       maxlength="8192"
+                       autocomplete="off"
+                       spellcheck="false"
+                       aria-describedby="provider-key-hint">
+
+                <button type="button"
+                        id="toggle-provider-key"
+                        aria-label="Toggle API key visibility"
+                        aria-pressed="false">
+                    Show
+                </button>
+
+            </div>
+
+            <small id="provider-key-hint">
+                API credentials are stored using local encryption.
+            </small>
+
+            <div class="provider-form-actions">
+
+                <button type="button"
+                        id="cancel-provider-form">
+                    Cancel
+                </button>
+
+                <button type="submit"
+                        class="primary-button">
+                    Save provider
+                </button>
+
+            </div>
+
+        </form>
+
+        <div id="ai-settings-message"
+             role="status"
+             aria-live="polite">
+        </div>
+
+        <div class="settings-security-note">
+            AI requests are sent to your configured provider.
+            Terminal error context is included when applicable.
+        </div>
+
+    </div>
+
+</dialog>
 
     <!-- Terminal libraries -->
 
@@ -500,4 +522,5 @@
     <script src="./scripts/workspace-layout.js"></script>
 
 </body>
+
 </html>
