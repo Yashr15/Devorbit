@@ -93,7 +93,7 @@
         } else if (!providerState.configured) {
             input.placeholder = 'Configure an AI provider...';
         } else {
-            input.placeholder = 'Ask anything about your project...';
+            input.placeholder = 'Ask anything...';
         }
 
         form.classList.toggle('is-loading', pending);
@@ -205,23 +205,28 @@
 
     // Message rendering
 
-    function addUserMessage(question, session, includeContext) {
-        const wrapper = element('div', 'chat-message user');
 
-        wrapper.append(element('div', 'chat-role', 'You'));
+function addUserMessage(question, session, includeContext) {
+    const wrapper = element('div', 'chat-message user');
 
-        if (includeContext && session?.id) {
-            wrapper.append(element(
-                'div',
-                'ai-session-label',
-                `${session.name} · Terminal context requested`
-            ));
-        }
+    const bubble = element('div', 'chat-bubble', question);
 
-        wrapper.append(element('div', 'chat-bubble', question));
+    if (includeContext && session?.id) {
+        bubble.title =
+            `Terminal context requested: ${session.name || 'Terminal'}`;
 
-        appendMessage(wrapper);
+        wrapper.dataset.sessionId = session.id;
+
+        wrapper.append(
+            element('div', 'ai-session-label', 'Context attached')
+        );
     }
+
+    wrapper.append(bubble);
+
+    appendMessage(wrapper);
+}
+
 
     function addSection(parent, title, content) {
         if (!content) return;
@@ -248,61 +253,23 @@
         parent.append(list);
     }
 
-    function createFooter(meta, copyText) {
-        const footer = element('div', 'response-footer');
+
+function createFooter(meta, copyText) {
+    const footer = element('div', 'response-footer');
+
+    if (typeof copyText === 'string' && copyText.trim()) {
         const actions = element('div', 'response-actions');
 
-        if (copyText) {
-            actions.append(ui.createCopyButton(copyText, 'Copy response'));
-        }
+        actions.append(
+            ui.createCopyButton(copyText, 'Copy')
+        );
 
         footer.append(actions);
-
-        const usage = meta?.usage;
-        const fields = [
-            ['inputTokens', 'Input'],
-            ['outputTokens', 'Output'],
-            ['totalTokens', 'Total']
-        ];
-
-        if (usage && fields.some(([key]) => Number.isFinite(usage[key]))) {
-            const usageCard = element('div', 'usage-card');
-
-            for (const [key, label] of fields) {
-                const item = element('div', 'usage-item');
-                const value = usage[key];
-
-                item.append(
-                    element(
-                        'span',
-                        'usage-value',
-                        Number.isFinite(value) ? value.toLocaleString() : '—'
-                    ),
-                    element('span', 'usage-label', label)
-                );
-
-                usageCard.append(item);
-            }
-
-            footer.append(usageCard);
-        } else {
-            footer.append(element(
-                'div',
-                'usage-unavailable',
-                'Token usage unavailable from provider'
-            ));
-        }
-
-        if (Number.isFinite(meta?.latencyMs)) {
-            footer.append(element(
-                'div',
-                'response-latency',
-                `${(meta.latencyMs / 1000).toFixed(1)} s`
-            ));
-        }
-
-        return footer;
     }
+
+    return footer;
+}
+
 
     // Independent request cards
 
@@ -357,48 +324,49 @@
         return request;
     }
 
-    function renderHeader(request) {
-        const metadata = request.metadata;
-        const automatic = request.type === 'explanation';
 
-        request.header.replaceChildren();
+function renderHeader(request) {
+    const metadata = request.metadata;
+    const automatic = request.type === 'explanation';
 
-        request.header.append(element(
-            'div',
-            automatic ? 'ai-session-label' : 'chat-role',
-            automatic ? 'Automatic analysis' : 'DevOrbit AI'
-        ));
+    request.header.replaceChildren();
 
-        const session = getSessionLabel(metadata);
+    const session = getSessionLabel(metadata);
+    const provider = getProviderLabel(metadata);
 
+    if (session) {
+        request.card.dataset.sessionId = metadata.sessionId;
+    }
+
+    const heading = element(
+        'div',
+        'chat-role',
+        automatic ? 'Automatic analysis' : 'DevOrbit AI'
+    );
+
+    if (provider) {
+        heading.title = provider;
+    }
+
+    request.header.append(heading);
+
+    if (automatic) {
         if (session) {
-            request.card.dataset.sessionId = metadata.sessionId;
-
-            request.header.append(element(
-                'div',
-                'ai-session-label',
-                session
-            ));
+            request.header.append(
+                element('div', 'ai-session-label', session)
+            );
         }
 
-        const provider = getProviderLabel(metadata);
-
-        if (provider) {
-            request.header.append(element(
-                'div',
-                'ai-provider-label',
-                provider
-            ));
-        }
-
-        if (automatic) {
-            request.header.append(element(
+        request.header.append(
+            element(
                 'div',
                 'cmd-badge',
                 `${metadata.command || 'Command'} · Exit ${metadata.exitCode ?? '?'}`
-            ));
-        }
+            )
+        );
     }
+}
+
 
     function renderPending(request, delayed = false) {
         request.body.replaceChildren();

@@ -68,130 +68,163 @@
 
     // Safe inline formatting
 
-    function appendInlineFormatting(parent, text) {
-        const regex = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
 
-        let lastIndex = 0;
-        let match;
+function appendInlineFormatting(parent, text) {
+    const regex =
+        /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))/g;
 
-        while ((match = regex.exec(text)) !== null) {
-            if (match.index > lastIndex) {
-                parent.append(document.createTextNode(
-                    text.slice(lastIndex, match.index)
-                ));
-            }
+    let lastIndex = 0;
+    let match;
 
-            const token = match[0];
-
-            if (token.startsWith('`')) {
-                addText(parent, 'code', 'inline-code', token.slice(1, -1));
-            } else {
-                addText(parent, 'strong', '', token.slice(2, -2));
-            }
-
-            lastIndex = regex.lastIndex;
+    while ((match = regex.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+            parent.append(document.createTextNode(
+                text.slice(lastIndex, match.index)
+            ));
         }
 
-        if (lastIndex < text.length) {
-            parent.append(document.createTextNode(text.slice(lastIndex)));
+        const token = match[0];
+
+        if (token.startsWith('`')) {
+            addText(
+                parent,
+                'code',
+                'inline-code',
+                token.slice(1, -1)
+            );
+        } else if (
+            token.startsWith('**') ||
+            token.startsWith('__')
+        ) {
+            addText(parent, 'strong', '', token.slice(2, -2));
+        } else if (token.startsWith('~~')) {
+            addText(parent, 'del', '', token.slice(2, -2));
+        } else {
+            addText(parent, 'em', '', token.slice(1, -1));
         }
+
+        lastIndex = regex.lastIndex;
     }
+
+    if (lastIndex < text.length) {
+        parent.append(
+            document.createTextNode(text.slice(lastIndex))
+        );
+    }
+}
+
 
     // Paragraphs, headings and lists
 
-    function renderTextBlock(parent, text) {
-        const lines = text.split('\n');
 
-        let paragraph = [];
-        let list = null;
-        let listType = null;
+function renderTextBlock(parent, text) {
+    const lines = text.split('\n');
 
-        function flushParagraph() {
-            if (!paragraph.length) return;
+    let paragraph = [];
+    let list = null;
+    let listType = null;
 
-            const node = document.createElement('p');
+    function flushParagraph() {
+        if (!paragraph.length) return;
 
-            appendInlineFormatting(node, paragraph.join('\n'));
+        const node = document.createElement('p');
 
+        appendInlineFormatting(node, paragraph.join('\n'));
+
+        parent.append(node);
+        paragraph = [];
+    }
+
+    function closeList() {
+        if (!list) return;
+
+        parent.append(list);
+
+        list = null;
+        listType = null;
+    }
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+            flushParagraph();
+            closeList();
+            continue;
+        }
+
+        // Markdown horizontal separators.
+        if (/^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(trimmed)) {
+            flushParagraph();
+            closeList();
+
+            const divider = document.createElement('hr');
+            divider.className = 'chat-divider';
+
+            parent.append(divider);
+            continue;
+        }
+
+        // Markdown headings.
+        const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
+
+        if (heading) {
+            flushParagraph();
+            closeList();
+
+            const node = document.createElement(
+                `h${heading[1].length}`
+            );
+
+            appendInlineFormatting(node, heading[2]);
             parent.append(node);
-            paragraph = [];
+
+            continue;
         }
 
-        function closeList() {
-            if (!list) return;
+        // Markdown lists.
+        const bullet = trimmed.match(/^[-*+]\s+(.+)$/);
+        const numbered = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
 
-            parent.append(list);
+        if (bullet || numbered) {
+            flushParagraph();
 
-            list = null;
-            listType = null;
-        }
+            const type = bullet ? 'ul' : 'ol';
 
-        for (const line of lines) {
-            const trimmed = line.trim();
-
-            if (!trimmed) {
-                flushParagraph();
-                closeList();
-                continue;
-            }
-
-            const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
-
-            if (heading) {
-                flushParagraph();
+            if (!list || listType !== type) {
                 closeList();
 
-                const node = document.createElement(
-                    `h${heading[1].length}`
-                );
+                list = document.createElement(type);
+                listType = type;
 
-                appendInlineFormatting(node, heading[2]);
-                parent.append(node);
+                if (numbered) {
+                    const start = Number(numbered[1]);
 
-                continue;
-            }
-
-            const bullet = trimmed.match(/^[-*+]\s+(.+)$/);
-            const numbered = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
-
-            if (bullet || numbered) {
-                flushParagraph();
-
-                const type = bullet ? 'ul' : 'ol';
-
-                if (!list || listType !== type) {
-                    closeList();
-
-                    list = document.createElement(type);
-                    listType = type;
-
-                    if (numbered) {
-                        const start = Number(numbered[1]);
-
-                        if (Number.isSafeInteger(start)) {
-                            list.start = start;
-                        }
+                    if (Number.isSafeInteger(start)) {
+                        list.start = start;
                     }
                 }
-
-                const item = document.createElement('li');
-
-                appendInlineFormatting(
-                    item,
-                    bullet ? bullet[1] : numbered[2]
-                );
-
-                list.append(item);
-                continue;
             }
 
-            closeList();
-            paragraph.push(line);
+            const item = document.createElement('li');
+
+            appendInlineFormatting(
+                item,
+                bullet ? bullet[1] : numbered[2]
+            );
+
+            list.append(item);
+            continue;
         }
 
-        flushParagraph();
         closeList();
+        paragraph.push(line);
     }
+
+    flushParagraph();
+    closeList();
+}
+
 
     // Fenced code blocks
 
