@@ -1,11 +1,16 @@
+
 {
   "name": "devops-ai-terminal",
+  "productName": "DevOrbit",
   "version": "0.1.0",
-  "description": "Modular DevOps Terminal with AI Error Explainer for macOS",
+  "description": "Intelligent DevOps Terminal with AI-Assisted Error Analysis and Workspace Management",
+  "author": "DevOrbit Team",
   "main": "src/main/index.js",
   "scripts": {
     "postinstall": "electron-rebuild -f -w better-sqlite3,node-pty",
-    "start": "electron ."
+    "start": "electron .",
+    "pack:win": "electron-builder --win --x64 --dir --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -15,6 +20,53 @@
   },
   "devDependencies": {
     "@electron/rebuild": "4.2.1",
-    "electron": "45.5.0"
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.devorbit.desktop",
+    "productName": "DevOrbit",
+    "asar": true,
+    "npmRebuild": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!src/**/test/**",
+      "!src/**/*.test.js",
+      "!src/**/.env*",
+      "!src/**/*.md",
+      "!src/**/*.db",
+      "!src/**/*.sqlite",
+      "!src/**/*.sqlite3",
+      "!src/**/*.log"
+    ],
+    "asarUnpack": [
+      "node_modules/node-pty/**/*",
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "DevOrbit-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DevOrbit",
+      "uninstallDisplayName": "DevOrbit",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }
