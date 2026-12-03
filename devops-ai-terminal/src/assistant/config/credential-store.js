@@ -62,7 +62,20 @@ async function encryptApiKey(apiKey) {
     const encrypted =
       await safeStorage.encryptStringAsync(key);
 
+    if (
+      (
+        !Buffer.isBuffer(encrypted) &&
+        !(encrypted instanceof Uint8Array)
+      ) ||
+      encrypted.length === 0
+    ) {
+      throw new Error(
+        'Invalid encrypted credential.'
+      );
+    }
+
     return Buffer.from(encrypted);
+
   } catch {
     throw new Error(
       'Unable to securely encrypt the API key.'
@@ -93,9 +106,41 @@ async function decryptApiKey(encryptedKey) {
   await ensureEncryptionAvailable();
 
   try {
-    return await safeStorage.decryptStringAsync(
-      Buffer.from(encryptedKey)
-    );
+    const encrypted = Buffer.from(encryptedKey);
+
+    let decrypted =
+      await safeStorage.decryptStringAsync(
+        encrypted
+      );
+
+    // Electron may request another decryption
+    // when the underlying encryption key changes.
+
+    if (decrypted?.shouldReEncrypt === true) {
+      decrypted =
+        await safeStorage.decryptStringAsync(
+          encrypted
+        );
+    }
+
+    // Electron's asynchronous decryption API
+    // returns an object containing the plaintext.
+
+    if (
+      !decrypted ||
+      typeof decrypted !== 'object' ||
+      typeof decrypted.result !== 'string'
+    ) {
+      throw new Error(
+        'Invalid decrypted credential format.'
+      );
+    }
+
+    // Only the validated plaintext string is
+    // returned to the provider manager.
+
+    return validateApiKey(decrypted.result);
+
   } catch {
     throw new Error(
       'Unable to decrypt the stored API key. ' +
