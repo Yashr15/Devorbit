@@ -3,6 +3,11 @@ name: DevOrbit Windows Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - stabilization
+    paths:
+      - '.github/workflows/windows-build.yml'
 
 permissions:
   contents: read
