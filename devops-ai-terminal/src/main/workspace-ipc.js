@@ -7,6 +7,7 @@ const {
 } = require('electron');
 
 const path = require('node:path');
+const fs = require('node:fs');
 
 const {
   pathToFileURL
@@ -31,6 +32,9 @@ const TRUSTED_URL = pathToFileURL(
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+
+// Input validation
 
 function validateProjectId(id) {
   if (
@@ -67,6 +71,80 @@ function validateProjectName(name) {
   return normalized;
 }
 
+function validateDescription(value = '') {
+  if (
+    typeof value !== 'string' ||
+    value.length > 2000 ||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)
+  ) {
+    throw new Error(
+      'Project description must contain no more than 2000 valid characters.'
+    );
+  }
+
+  return value.trim();
+}
+
+function validateDirectory(rootPath) {
+  if (
+    typeof rootPath !== 'string' ||
+    !rootPath.trim() ||
+    rootPath.length > 4096 ||
+    /[\x00-\x1f\x7f]/.test(rootPath) ||
+    !path.isAbsolute(rootPath)
+  ) {
+    throw new Error(
+      'Select a valid project directory.'
+    );
+  }
+
+  let resolved;
+
+  try {
+    resolved = fs.realpathSync(rootPath);
+
+    if (!fs.statSync(resolved).isDirectory()) {
+      throw new Error('Not a directory.');
+    }
+
+  } catch {
+    throw new Error(
+      'The selected project directory is unavailable.'
+    );
+  }
+
+  return resolved;
+}
+
+function validateProjectOptions(options) {
+  if (
+    !options ||
+    typeof options !== 'object' ||
+    Array.isArray(options)
+  ) {
+    throw new Error(
+      'Invalid project configuration.'
+    );
+  }
+
+  return {
+    name: validateProjectName(
+      options.name
+    ),
+
+    rootPath: validateDirectory(
+      options.rootPath
+    ),
+
+    description: validateDescription(
+      options.description
+    )
+  };
+}
+
+
+// Error handling
+
 function serializeError(error) {
   return {
     success: false,
@@ -82,6 +160,9 @@ function serializeError(error) {
         : 'WORKSPACE_OPERATION_FAILED'
   };
 }
+
+
+// Workspace IPC registration
 
 function registerWorkspaceIPC(options = {}) {
   const manager =
@@ -101,8 +182,10 @@ function registerWorkspaceIPC(options = {}) {
   const registeredChannels = new Set();
 
   let directoryPickerOpen = false;
-
   let disposed = false;
+
+
+  // Trusted renderer validation
 
   function validateSender(event) {
     if (
@@ -141,6 +224,9 @@ function registerWorkspaceIPC(options = {}) {
 
     return window;
   }
+
+
+  // IPC handler registration
 
   function handle(channel, callback) {
     if (
@@ -184,6 +270,103 @@ function registerWorkspaceIPC(options = {}) {
     registeredChannels.add(channel);
   }
 
+
+  // Native directory selection
+
+  async function selectProjectDirectory(event) {
+    if (directoryPickerOpen) {
+      throw new Error(
+        'A project directory picker is already open.'
+      );
+    }
+
+    const window = validateSender(event);
+
+    directoryPickerOpen = true;
+
+    try {
+      const result =
+        await dialog.showOpenDialog(
+          window,
+
+          {
+            title: 'Select Project Directory',
+
+            buttonLabel: 'Select Directory',
+
+            properties: [
+              'openDirectory'
+            ]
+          }
+        );
+
+      validateSender(event);
+
+      if (
+        result.canceled ||
+        !result.filePaths.length
+      ) {
+        return null;
+      }
+
+      const rootPath = validateDirectory(
+        result.filePaths[0]
+      );
+
+      const existingProject =
+        manager.list().find(
+          project =>
+            project.root_path === rootPath
+        ) || null;
+
+      return {
+        rootPath,
+
+        suggestedName:
+          path.basename(rootPath) ||
+          rootPath,
+
+        existingProject
+      };
+
+    } finally {
+      directoryPickerOpen = false;
+    }
+  }
+
+
+  // Project registration
+
+  function createProject(options) {
+    const configuration =
+      validateProjectOptions(options);
+
+    const existingProject =
+      manager.list().find(
+        project =>
+          project.root_path ===
+          configuration.rootPath
+      );
+
+    if (existingProject) {
+      const error = new Error(
+        'This directory is already registered as a project. Open the existing project instead.'
+      );
+
+      error.code =
+        'PROJECT_ALREADY_EXISTS';
+
+      throw error;
+    }
+
+    return manager.create(
+      configuration
+    );
+  }
+
+
+  // Workspace state synchronization
+
   function publishProjectChange(state) {
     if (
       disposed ||
@@ -220,6 +403,9 @@ function registerWorkspaceIPC(options = {}) {
     }
   }
 
+
+  // Resource cleanup
+
   function dispose() {
     if (disposed) {
       return;
@@ -239,7 +425,9 @@ function registerWorkspaceIPC(options = {}) {
     registeredChannels.clear();
   }
 
+
   try {
+
     // Local user profile
 
     handle(
@@ -247,6 +435,7 @@ function registerWorkspaceIPC(options = {}) {
 
       () => manager.getProfile()
     );
+
 
     // Registered projects
 
@@ -256,61 +445,27 @@ function registerWorkspaceIPC(options = {}) {
       () => manager.list()
     );
 
-    // Register and open a project directory
+
+    // Select a project directory
+
+    handle(
+      CHANNELS.PROJECT_DIRECTORY_SELECT,
+
+      event => selectProjectDirectory(
+        event
+      )
+    );
+
+
+    // Create a configured project
 
     handle(
       CHANNELS.PROJECT_CREATE,
 
-      async event => {
-        if (directoryPickerOpen) {
-          throw new Error(
-            'A project directory picker is already open.'
-          );
-        }
-
-        const window = validateSender(
-          event
-        );
-
-        directoryPickerOpen = true;
-
-        try {
-          const result =
-            await dialog.showOpenDialog(
-              window,
-
-              {
-                title: 'Open DevOrbit Project',
-
-                buttonLabel: 'Open Project',
-
-                properties: [
-                  'openDirectory'
-                ]
-              }
-            );
-
-          // Revalidate after the asynchronous
-          // native directory picker completes.
-
-          validateSender(event);
-
-          if (
-            result.canceled ||
-            !result.filePaths.length
-          ) {
-            return null;
-          }
-
-          return manager.create({
-            rootPath: result.filePaths[0]
-          });
-
-        } finally {
-          directoryPickerOpen = false;
-        }
-      }
+      (_, configuration) =>
+        createProject(configuration)
     );
+
 
     // Open an existing project
 
@@ -321,6 +476,7 @@ function registerWorkspaceIPC(options = {}) {
         validateProjectId(projectId)
       )
     );
+
 
     // Rename a registered project
 
@@ -334,6 +490,7 @@ function registerWorkspaceIPC(options = {}) {
       )
     );
 
+
     // Retrieve active project
 
     handle(
@@ -342,13 +499,15 @@ function registerWorkspaceIPC(options = {}) {
       () => manager.getActiveProject()
     );
 
-    // Close the active project context
+
+    // Close active project context
 
     handle(
       CHANNELS.PROJECT_CLOSE,
 
       () => manager.closeActiveProject()
     );
+
 
     // Publish workspace changes
 

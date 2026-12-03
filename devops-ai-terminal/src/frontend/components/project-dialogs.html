@@ -1,0 +1,184 @@
+
+<!-- Create project workspace -->
+
+<dialog id="create-project-dialog"
+        class="project-dialog"
+        aria-labelledby="create-project-title">
+
+    <header class="project-dialog-header">
+        <div>
+            <h2 id="create-project-title">
+                Create Project Workspace
+            </h2>
+            <p>Organize your development environment.</p>
+        </div>
+
+        <button type="button"
+                class="project-close-button"
+                data-project-close
+                aria-label="Close dialog">
+            ×
+        </button>
+    </header>
+
+    <form id="create-project-form"
+          class="project-dialog-body">
+
+        <div class="project-field">
+            <label for="project-name">
+                Project name
+            </label>
+
+            <input id="project-name"
+                   type="text"
+                   maxlength="120"
+                   placeholder="My development project"
+                   required>
+        </div>
+
+        <div class="project-field">
+            <label for="project-directory">
+                Project directory
+            </label>
+
+            <div class="project-directory-row">
+                <input id="project-directory"
+                       type="text"
+                       placeholder="Select a directory"
+                       readonly>
+
+                <button type="button"
+                        id="project-browse-directory"
+                        class="project-button">
+                    Browse
+                </button>
+            </div>
+
+            <small>
+                Terminals will initially open in this directory.
+                Your existing files will not be modified.
+            </small>
+        </div>
+
+        <div id="project-duplicate-notice"
+             class="project-notice"
+             hidden>
+
+            <p>
+                This directory is already registered.
+            </p>
+
+            <button type="button"
+                    id="project-open-duplicate"
+                    class="project-button">
+                Open Existing Project
+            </button>
+        </div>
+
+        <div class="project-field">
+            <label for="project-description">
+                Description
+                <span class="project-optional">
+                    Optional
+                </span>
+            </label>
+
+            <textarea id="project-description"
+                      maxlength="2000"
+                      rows="4"
+                      placeholder="What are you working on?"></textarea>
+        </div>
+
+        <p id="create-project-status"
+           class="project-status"
+           role="status"
+           aria-live="polite"
+           hidden></p>
+
+        <footer class="project-dialog-footer">
+
+            <button type="button"
+                    class="project-button"
+                    data-project-close>
+                Cancel
+            </button>
+
+            <button type="submit"
+                    id="project-create-submit"
+                    class="project-button project-button-primary"
+                    disabled>
+                Create Workspace
+            </button>
+
+        </footer>
+
+    </form>
+
+</dialog>
+
+
+<!-- Open existing project -->
+
+<dialog id="open-project-dialog"
+        class="project-dialog"
+        aria-labelledby="open-project-title">
+
+    <header class="project-dialog-header">
+        <div>
+            <h2 id="open-project-title">
+                Open Existing Project
+            </h2>
+
+            <p>Return to a registered workspace.</p>
+        </div>
+
+        <button type="button"
+                class="project-close-button"
+                data-project-close
+                aria-label="Close dialog">
+            ×
+        </button>
+    </header>
+
+    <div class="project-dialog-body">
+
+        <div class="project-field">
+            <label for="project-search">
+                Find a project
+            </label>
+
+            <input id="project-search"
+                   type="search"
+                   placeholder="Search by name or directory">
+        </div>
+
+        <div id="registered-projects"
+             class="registered-projects"
+             aria-label="Registered projects">
+        </div>
+
+        <p id="open-project-status"
+           class="project-status"
+           role="status"
+           aria-live="polite"
+           hidden></p>
+
+        <footer class="project-dialog-footer">
+
+            <button type="button"
+                    class="project-button"
+                    data-project-close>
+                Cancel
+            </button>
+
+            <button type="button"
+                    id="project-create-from-list"
+                    class="project-button project-button-primary">
+                Create New Project
+            </button>
+
+        </footer>
+
+    </div>
+
+</dialog>

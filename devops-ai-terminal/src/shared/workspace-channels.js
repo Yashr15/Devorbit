@@ -5,6 +5,9 @@ module.exports = Object.freeze({
   // Local user profile
   PROFILE_GET: 'workspace:profile:get',
 
+  // Project directory selection
+  PROJECT_DIRECTORY_SELECT: 'workspace:project:directory:select',
+
   // Project management
   PROJECT_LIST: 'workspace:project:list',
   PROJECT_CREATE: 'workspace:project:create',

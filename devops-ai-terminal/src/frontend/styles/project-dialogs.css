@@ -1,0 +1,301 @@
+
+/* ==========================================
+   DEVORBIT — PROJECT DIALOGS
+   ========================================== */
+
+.project-dialog {
+    width: min(560px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+
+    color: var(--text, #e2e8f0);
+    background: var(--surface, #141824);
+    border: 1px solid var(--border, #292f43);
+    border-radius: 12px;
+
+    box-shadow: 0 24px 80px rgb(0 0 0 / 40%);
+}
+
+.project-dialog::backdrop {
+    background: rgb(0 0 0 / 60%);
+    backdrop-filter: blur(3px);
+}
+
+.project-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 24px;
+
+    border-bottom: 1px solid var(--border, #292f43);
+}
+
+.project-dialog-header h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 600;
+}
+
+.project-dialog-header p {
+    margin: 0;
+    color: var(--text-secondary, #a4afc3);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.project-close-button {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+
+    width: 30px;
+    height: 30px;
+    padding: 0;
+
+    color: var(--text-secondary, #a4afc3);
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+
+    font-size: 24px;
+    cursor: pointer;
+}
+
+.project-close-button:hover {
+    background: var(--surface-hover, #252d40);
+}
+
+.project-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 24px;
+}
+
+.project-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.project-field label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.project-field input,
+.project-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 11px 12px;
+
+    color: inherit;
+    background: var(--bg, #0f111a);
+    border: 1px solid var(--border, #292f43);
+    border-radius: 7px;
+
+    font: inherit;
+    font-size: 13px;
+}
+
+.project-field input:focus,
+.project-field textarea:focus {
+    outline: 1px solid var(--focus, #7aa2f7);
+    border-color: var(--focus, #7aa2f7);
+}
+
+.project-field textarea {
+    min-height: 90px;
+    max-height: 220px;
+    resize: vertical;
+}
+
+.project-field input[readonly] {
+    color: var(--text-secondary, #a4afc3);
+}
+
+.project-field small,
+.project-optional {
+    color: var(--text-muted, #8290aa);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+.project-directory-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.project-directory-row input {
+    flex: 1;
+}
+
+.project-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    min-height: 36px;
+    padding: 9px 14px;
+
+    color: var(--text, #e2e8f0);
+    background: var(--surface-raised, #1b2030);
+    border: 1px solid var(--border, #292f43);
+    border-radius: 7px;
+
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.project-button:hover:not(:disabled) {
+    background: var(--surface-hover, #252d40);
+}
+
+.project-button-primary {
+    color: #111827;
+    background: var(--accent, #a5b4fc);
+    border-color: transparent;
+}
+
+.project-button-primary:hover:not(:disabled) {
+    background: #c7d2fe;
+}
+
+.project-dialog button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.project-dialog button:focus-visible {
+    outline: 2px solid var(--focus, #7aa2f7);
+    outline-offset: 2px;
+}
+
+.project-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 16px;
+
+    border-top: 1px solid var(--border, #292f43);
+}
+
+.project-notice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+
+    background: rgb(224 175 104 / 8%);
+    border: 1px solid rgb(224 175 104 / 30%);
+    border-radius: 7px;
+
+    font-size: 13px;
+}
+
+.project-notice p {
+    margin: 0;
+    color: var(--warning, #e0af68);
+}
+
+.project-status {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    color: var(--text-secondary, #a4afc3);
+}
+
+.project-status[data-error="true"] {
+    color: var(--danger, #f7768e);
+}
+
+.registered-projects {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    min-height: 100px;
+    max-height: 340px;
+    overflow-y: auto;
+}
+
+.registered-project-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    width: 100%;
+    padding: 14px;
+    text-align: left;
+
+    color: inherit;
+    background: var(--surface-raised, #1b2030);
+    border: 1px solid var(--border, #292f43);
+    border-radius: 8px;
+
+    font: inherit;
+    cursor: pointer;
+}
+
+.registered-project-item:hover:not(:disabled) {
+    border-color: var(--accent, #a5b4fc);
+    background: var(--surface-hover, #252d40);
+}
+
+.registered-project-name {
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.registered-project-path {
+    color: var(--text-muted, #8290aa);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.registered-project-description {
+    color: var(--text-secondary, #a4afc3);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.registered-project-empty {
+    padding: 24px 12px;
+    text-align: center;
+
+    color: var(--text-muted, #8290aa);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+    .project-dialog-header,
+    .project-dialog-body {
+        padding: 18px;
+    }
+
+    .project-directory-row {
+        flex-wrap: wrap;
+    }
+}

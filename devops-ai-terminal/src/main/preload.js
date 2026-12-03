@@ -209,17 +209,88 @@ const terminalBridge = Object.freeze({
     subscribe(CHANNELS.TERMINAL_ERROR, callback)
 });
 
+// Workspace configuration validation
+
+function normalizeProjectOptions(options) {
+  validateObject(
+    options,
+    'project configuration'
+  );
+
+  const name = validateText(
+    options.name,
+    120,
+    'Project name'
+  );
+
+  if (
+    name.length > 120 ||
+    /[\x00-\x1f\x7f]/.test(name)
+  ) {
+    throw new TypeError(
+      'Invalid project name.'
+    );
+  }
+
+  const rootPath = options.rootPath;
+
+  if (
+    typeof rootPath !== 'string' ||
+    !rootPath.trim() ||
+    rootPath.length > 4096 ||
+    /[\x00-\x1f\x7f]/.test(rootPath)
+  ) {
+    throw new TypeError(
+      'Invalid project directory.'
+    );
+  }
+
+  const description =
+    options.description === undefined
+      ? ''
+      : options.description;
+
+  if (
+    typeof description !== 'string' ||
+    description.length > 2000 ||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(description)
+  ) {
+    throw new TypeError(
+      'Invalid project description.'
+    );
+  }
+
+  return {
+    name,
+    rootPath,
+    description: description.trim()
+  };
+}
+
+
 // Workspace bridge
 
 const workspaceBridge = Object.freeze({
   getProfile: () =>
-    ipcRenderer.invoke(WORKSPACE.PROFILE_GET),
+    ipcRenderer.invoke(
+      WORKSPACE.PROFILE_GET
+    ),
 
   listProjects: () =>
-    ipcRenderer.invoke(WORKSPACE.PROJECT_LIST),
+    ipcRenderer.invoke(
+      WORKSPACE.PROJECT_LIST
+    ),
 
-  createProject: () =>
-    ipcRenderer.invoke(WORKSPACE.PROJECT_CREATE),
+  selectDirectory: () =>
+    ipcRenderer.invoke(
+      WORKSPACE.PROJECT_DIRECTORY_SELECT
+    ),
+
+  createProject: options =>
+    ipcRenderer.invoke(
+      WORKSPACE.PROJECT_CREATE,
+      normalizeProjectOptions(options)
+    ),
 
   openProject: projectId =>
     ipcRenderer.invoke(
@@ -231,18 +302,30 @@ const workspaceBridge = Object.freeze({
     ipcRenderer.invoke(
       WORKSPACE.PROJECT_RENAME,
       validateId(projectId),
-      validateText(name, 120, 'Project name')
+      validateText(
+        name,
+        120,
+        'Project name'
+      )
     ),
 
   getActiveProject: () =>
-    ipcRenderer.invoke(WORKSPACE.PROJECT_ACTIVE),
+    ipcRenderer.invoke(
+      WORKSPACE.PROJECT_ACTIVE
+    ),
 
   closeProject: () =>
-    ipcRenderer.invoke(WORKSPACE.PROJECT_CLOSE),
+    ipcRenderer.invoke(
+      WORKSPACE.PROJECT_CLOSE
+    ),
 
   onProjectChanged: callback =>
-    subscribe(WORKSPACE.PROJECT_CHANGED, callback)
+    subscribe(
+      WORKSPACE.PROJECT_CHANGED,
+      callback
+    )
 });
+
 
 // AI provider configuration bridge
 

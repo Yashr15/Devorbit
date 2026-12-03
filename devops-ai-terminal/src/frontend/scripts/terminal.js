@@ -4,6 +4,7 @@
 
   const bridge = window.devorbitTerminal;
   const Layout = window.DevOrbitTerminalLayout;
+  const Workspaces = window.DevOrbitTerminalWorkspaces;
 
   const terminalPane =
     document.getElementById('terminal-pane');
@@ -11,6 +12,7 @@
   if (
     !bridge ||
     !Layout ||
+    !Workspaces ||
     !terminalPane ||
     !window.Terminal ||
     !window.FitAddon?.FitAddon
@@ -47,13 +49,16 @@
   const pendingOutput = new Map();
   const subscriptions = [];
 
-  const tabOrder = [];
-
-  const layout = new Layout({
+  const workspaces = new Workspaces(Layout, {
     minWidth: MIN_PANE_WIDTH,
     minHeight: MIN_PANE_HEIGHT,
     dividerSize: DIVIDER_SIZE
   });
+
+  let currentWorkspace = workspaces.getActive();
+
+  let tabOrder = currentWorkspace.tabOrder;
+  let layout = currentWorkspace.layout;
 
   let activeSessionId = null;
   let creating = false;
@@ -298,7 +303,7 @@
       sessions.get(activeSessionId);
 
     const running =
-      Array.from(sessions.values())
+      tabOrder.map(id => sessions.get(id)).filter(Boolean)
         .filter(
           session =>
             session.status === 'running'
@@ -316,13 +321,13 @@
       (
         active
 
-          ? `${active.name} · ${visible} visible · ${sessions.size} terminals · ${running} running`
+          ? `${active.name} · ${visible} visible · ${tabOrder.length} terminals · ${running} running`
 
-          : `${sessions.size} terminals · ${running} running`
+          : `${tabOrder.length} terminals · ${running} running`
       );
 
     emptyState.hidden =
-      sessions.size > 0;
+      tabOrder.length > 0;
 
     const busy =
       creating || selecting;
@@ -473,17 +478,17 @@
       session
     );
 
-    tabOrder.push(session.id);
-
-    layout.add(
+    workspaces.register(
       session.id,
-      false
+      session.projectId ?? null
     );
 
     session.inputSubscription =
       term.onData(data => {
         if (
           disposed ||
+          selecting ||
+          !workspaces.belongsToActive(session.id) ||
           session.closing ||
           session.status !== 'running'
         ) {
@@ -815,6 +820,11 @@
   }
 
   function updateTabs() {
+    for (const [id, view] of tabs) {
+      view.tab.hidden =
+        !workspaces.belongsToActive(id);
+    }
+
     for (const id of tabOrder) {
       const session =
         sessions.get(id);
@@ -895,6 +905,8 @@
   ) {
     if (
       sourceId === targetId ||
+      !workspaces.belongsToActive(sourceId) ||
+      !workspaces.belongsToActive(targetId) ||
       !sessions.has(sourceId) ||
       !sessions.has(targetId)
     ) {
@@ -1030,6 +1042,8 @@
     if (
       !source ||
       !target ||
+      !workspaces.belongsToActive(sourceId) ||
+      !workspaces.belongsToActive(targetId) ||
       source.closing ||
       target.closing ||
       sourceId === targetId ||
@@ -1792,32 +1806,37 @@
     id,
     focus = false
   ) {
-    if (disposed) return;
+    if (disposed) return false;
 
-    if (
-      !id ||
-      !sessions.has(id)
-    ) {
+    if (!id) {
       activeSessionId = null;
-
-      layout.showSingle(null);
+      currentWorkspace.activeSessionId = null;
 
       applyLayout();
 
-      return;
+      return true;
+    }
+
+    if (
+      !sessions.has(id) ||
+      !workspaces.belongsToActive(id)
+    ) {
+      return false;
+    }
+
+    if (!workspaces.select(id)) {
+      return false;
     }
 
     activeSessionId = id;
-
-    if (!layout.activate(id)) {
-      layout.add(id);
-    }
 
     applyLayout();
 
     if (focus) {
       focusTerminal(id);
     }
+
+    return true;
   }
 
   async function selectSession(
@@ -1832,6 +1851,7 @@
       creating ||
       selecting ||
       !session ||
+      !workspaces.belongsToActive(id) ||
       session.closing
     ) {
       return false;
@@ -1911,9 +1931,10 @@
 
     try {
       const metadata = unwrap(
-        await bridge.createSession(
-          options
-        )
+        await bridge.createSession({
+          ...options,
+          projectId: workspaces.getActiveProjectId()
+        })
       );
 
       if (disposed) {
@@ -2457,22 +2478,13 @@
 
     pendingOutput.delete(id);
 
-    const index =
-      tabOrder.indexOf(id);
-
-    if (index >= 0) {
-      tabOrder.splice(index, 1);
-    }
-
-    layout.remove(id);
+    workspaces.remove(id);
 
     if (renamingId === id) {
       renamingId = null;
     }
 
-    if (activeSessionId === id) {
-      activeSessionId = null;
-    }
+    activeSessionId = currentWorkspace.activeSessionId;
   }
 
   async function closeSession(id) {
@@ -2602,18 +2614,15 @@
       if (disposed) return;
 
       try {
-        createTerminalView(
-          metadata
-        );
+        createTerminalView(metadata);
 
         if (
           metadata.active &&
-          !creating
+          workspaces.belongsToActive(metadata.id) &&
+          !creating &&
+          !selecting
         ) {
-          activateView(
-            metadata.id
-          );
-
+          activateView(metadata.id);
         } else {
           applyLayout();
         }
@@ -2634,11 +2643,10 @@
 
       if (
         metadata?.id &&
-        sessions.has(metadata.id)
+        sessions.has(metadata.id) &&
+        workspaces.belongsToActive(metadata.id)
       ) {
-        activateView(
-          metadata.id
-        );
+        activateView(metadata.id);
       }
     }),
 
@@ -2667,30 +2675,23 @@
       const wasActive =
         id === activeSessionId;
 
+      const belongedToActive =
+        workspaces.belongsToActive(id);
+
       removeTerminalView(id);
 
+      if (!belongedToActive) {
+        updateStatus();
+        return;
+      }
+
       const fallback =
-        payload.activeSessionId ||
-
-        (
-          activeSessionId &&
-          sessions.has(activeSessionId)
-
-            ? activeSessionId
-
-            : null
-        ) ||
-
+        currentWorkspace.activeSessionId ||
         layout.getVisibleIds()[0] ||
-
         tabOrder[0] ||
-
         null;
 
-      activateView(
-        fallback,
-        wasActive
-      );
+      activateView(fallback, wasActive);
     }),
 
     bridge.onExit(payload => {
@@ -2860,7 +2861,133 @@
     viewport
   );
 
-  // Read-only frontend workspace access
+  // Live workspace switching
+
+  function mountWorkspace(workspace) {
+    closeContextMenu();
+    clearDragState();
+
+    for (const divider of dividers.values()) {
+      divider.remove();
+    }
+
+    dividers.clear();
+
+    currentWorkspace = workspace;
+    tabOrder = workspace.tabOrder;
+    layout = workspace.layout;
+
+    activeSessionId =
+      workspace.activeSessionId;
+
+    for (const id of tabOrder) {
+      const view = tabs.get(id);
+
+      if (view) {
+        tabList.append(view.tab);
+      }
+    }
+
+    applyLayout();
+  }
+
+  async function switchWorkspace(projectId) {
+    if (
+      disposed ||
+      creating ||
+      selecting ||
+      renamingId ||
+      draggedId ||
+      Array.from(sessions.values()).some(
+        session => session.closing
+      )
+    ) {
+      return false;
+    }
+
+    const previousProjectId =
+      workspaces.getActiveProjectId();
+
+    currentWorkspace.activeSessionId =
+      activeSessionId;
+
+    selecting = true;
+
+    clearError();
+    updateStatus();
+
+    try {
+      workspaces.activate(projectId);
+
+      mountWorkspace(
+        workspaces.getActive()
+      );
+
+      const id = activeSessionId;
+
+      if (id) {
+        unwrap(
+          await bridge.selectSession(id)
+        );
+
+        if (disposed) {
+          return false;
+        }
+
+        if (
+          !sessions.has(id) ||
+          !workspaces.belongsToActive(id)
+        ) {
+          throw new Error(
+            'Workspace terminal is no longer available.'
+          );
+        }
+
+        activateView(id, true);
+      }
+
+      return true;
+
+    } catch (error) {
+      if (!disposed) {
+        workspaces.activate(
+          previousProjectId
+        );
+
+        mountWorkspace(
+          workspaces.getActive()
+        );
+
+        if (activeSessionId) {
+          try {
+            unwrap(
+              await bridge.selectSession(
+                activeSessionId
+              )
+            );
+          } catch (restoreError) {
+            console.error(
+              '[DevOrbit] Workspace selection recovery failed:',
+              restoreError
+            );
+          }
+        }
+
+        showError(error);
+      }
+
+      return false;
+
+    } finally {
+      selecting = false;
+
+      if (!disposed) {
+        updateStatus();
+      }
+    }
+  }
+
+  // Frontend workspace access
 
   window.DevOrbitTerminal = Object.freeze({
     getActiveSessionId: () =>
@@ -2891,7 +3018,16 @@
       selectSession(id),
 
     getSessionCount: () =>
+      tabOrder.length,
+
+    getTotalSessionCount: () =>
       sessions.size,
+
+    getActiveProjectId: () =>
+      workspaces.getActiveProjectId(),
+
+    switchWorkspace: projectId =>
+      switchWorkspace(projectId),
 
     whenReady: async () => {
       const ready = await initializationPromise;
@@ -2977,7 +3113,7 @@
 
       pendingOutput.clear();
 
-      layout.clear();
+      workspaces.clear();
     },
 
     { once: true }
@@ -3005,11 +3141,12 @@
         );
       }
 
-      if (sessions.size) {
-        const active =
-          existing.find(
-            session => session.active
-          );
+      if (tabOrder.length) {
+        const active = existing.find(
+          session =>
+            session.active &&
+            workspaces.belongsToActive(session.id)
+        );
 
         activateView(
           active?.id ||

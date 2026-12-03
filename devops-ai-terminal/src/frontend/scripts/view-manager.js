@@ -30,14 +30,10 @@
                 document.getElementById('open-home'),
 
             openTerminalButton:
-                document.getElementById(
-                    'welcome-open-terminal'
-                ),
+                document.getElementById('welcome-open-terminal'),
 
             assistantToggle:
-                document.getElementById(
-                    'toggle-assistant'
-                ),
+                document.getElementById('toggle-assistant'),
 
             status:
                 document.getElementById('welcome-status')
@@ -50,6 +46,17 @@
         });
     }
 
+    function unwrap(response) {
+        if (!response || response.success !== true) {
+            throw new Error(
+                response?.error ||
+                'Workspace operation failed.'
+            );
+        }
+
+        return response.data;
+    }
+
     function setStatus(message = '', isError = false) {
         if (!elements || disposed) return;
 
@@ -60,8 +67,8 @@
             String(Boolean(isError));
     }
 
-    function setBusy(busy) {
-        navigating = Boolean(busy);
+    function setBusy(value) {
+        navigating = Boolean(value);
 
         elements.openTerminalButton.disabled =
             navigating;
@@ -105,7 +112,6 @@
 
         if (isWorkspace) {
             window.DevOrbitTerminal?.refreshLayout();
-
         } else {
             window.DevOrbitTerminal?.suspendView();
 
@@ -118,7 +124,7 @@
     }
 
     function showWelcome() {
-        if (navigating || disposed) {
+        if (!initialized || navigating || disposed) {
             return false;
         }
 
@@ -127,7 +133,22 @@
         return showView(VIEW.WELCOME);
     }
 
-    async function openTerminal() {
+    async function restoreBackendContext(
+        bridge,
+        projectId
+    ) {
+        if (projectId) {
+            unwrap(
+                await bridge.openProject(projectId)
+            );
+        } else {
+            unwrap(
+                await bridge.closeProject()
+            );
+        }
+    }
+
+    async function navigateWorkspace(projectId) {
         if (
             !initialized ||
             disposed ||
@@ -139,37 +160,107 @@
         const terminal =
             window.DevOrbitTerminal;
 
-        if (!terminal) {
+        const bridge =
+            window.devorbitWorkspace;
+
+        if (!terminal || !bridge) {
             setStatus(
-                'Terminal controller is unavailable.',
+                'Workspace services are unavailable.',
                 true
             );
 
             return false;
         }
 
+        const previousView = currentView;
+
+        let previousProjectId = null;
+        let previousBackendProjectId = null;
+
+        let switched = false;
+        let backendChanged = false;
+
         setBusy(true);
 
         setStatus(
-            'Opening terminal workspace...'
+            projectId
+                ? 'Opening project workspace...'
+                : 'Opening terminal workspace...'
         );
 
         try {
-            await terminal.whenReady();
+            const ready =
+                await terminal.whenReady();
 
-            if (disposed) {
-                return false;
+            if (ready === false || disposed) {
+                throw new Error(
+                    'Terminal controller is unavailable.'
+                );
             }
 
-            // Reveal the workspace before mounting
-            // or fitting a terminal.
+            previousProjectId =
+                terminal.getActiveProjectId();
+
+            const backendProject = unwrap(
+                await bridge.getActiveProject()
+            );
+
+            previousBackendProjectId =
+                backendProject?.id || null;
+
+            if (disposed) return false;
+
+            /*
+             * Project registration and opening are
+             * managed by project-controller.js.
+             *
+             * General terminal navigation clears
+             * the active backend project context.
+             */
+
+            if (projectId === null) {
+                unwrap(
+                    await bridge.closeProject()
+                );
+
+                backendChanged =
+                    previousBackendProjectId !== null;
+
+            } else if (
+                previousBackendProjectId !== projectId
+            ) {
+                throw new Error(
+                    'The requested project is not active.'
+                );
+            }
+
+            if (disposed) return false;
+
+            switched =
+                await terminal.switchWorkspace(
+                    projectId
+                );
+
+            if (!switched) {
+                throw new Error(
+                    'Unable to switch terminal workspace.'
+                );
+            }
+
+            if (disposed) return false;
 
             showView(VIEW.WORKSPACE);
+
+            /*
+             * Reuse existing terminal instances.
+             * Create a terminal only when the
+             * selected workspace is empty.
+             */
 
             if (!terminal.getSessionCount()) {
                 const created =
                     await terminal.createSession({
-                        projectId: null
+                        projectId
                     });
 
                 if (!created) {
@@ -177,21 +268,9 @@
                         'Unable to create a terminal session.'
                     );
                 }
-
-            } else {
-                const active =
-                    terminal.getActiveSessionId();
-
-                if (active) {
-                    await terminal.selectSession(
-                        active
-                    );
-                }
             }
 
-            if (disposed) {
-                return false;
-            }
+            if (disposed) return false;
 
             terminal.refreshLayout();
 
@@ -200,20 +279,72 @@
             return true;
 
         } catch (error) {
-            if (!disposed) {
-                showView(VIEW.WELCOME);
+            if (disposed) return false;
 
-                setStatus(
-                    error?.message ||
-                    'Unable to open terminal workspace.',
-                    true
-                );
+            const recoveryErrors = [];
 
-                console.error(
-                    '[DevOrbit] Workspace navigation failed:',
-                    error
-                );
+            if (backendChanged) {
+                try {
+                    await restoreBackendContext(
+                        bridge,
+                        previousBackendProjectId
+                    );
+                } catch (restoreError) {
+                    recoveryErrors.push(
+                        'Backend project recovery failed.'
+                    );
+
+                    console.error(
+                        '[DevOrbit] Backend recovery failed:',
+                        restoreError
+                    );
+                }
             }
+
+            if (switched) {
+                try {
+                    const restored =
+                        await terminal.switchWorkspace(
+                            previousProjectId
+                        );
+
+                    if (!restored) {
+                        throw new Error(
+                            'Previous workspace could not be restored.'
+                        );
+                    }
+                } catch (restoreError) {
+                    recoveryErrors.push(
+                        'Terminal workspace recovery failed.'
+                    );
+
+                    console.error(
+                        '[DevOrbit] Terminal recovery failed:',
+                        restoreError
+                    );
+                }
+            }
+
+            if (disposed) return false;
+
+            showView(
+                recoveryErrors.length
+                    ? VIEW.WELCOME
+                    : previousView || VIEW.WELCOME
+            );
+
+            const message = [
+                error?.message ||
+                    'Unable to open workspace.',
+                ...recoveryErrors
+            ].join(' ');
+
+            setStatus(message, true);
+
+            console.error(
+                '[DevOrbit] Workspace navigation failed:',
+                error
+            );
 
             return false;
 
@@ -222,6 +353,21 @@
                 setBusy(false);
             }
         }
+    }
+
+    function openTerminal() {
+        return navigateWorkspace(null);
+    }
+
+    function openProjectWorkspace(projectId) {
+        if (
+            typeof projectId !== 'string' ||
+            !projectId.trim()
+        ) {
+            return Promise.resolve(false);
+        }
+
+        return navigateWorkspace(projectId);
     }
 
     function init() {
@@ -275,6 +421,8 @@
         showWelcome,
 
         openTerminal,
+
+        openProjectWorkspace,
 
         getCurrentView: () =>
             currentView,
