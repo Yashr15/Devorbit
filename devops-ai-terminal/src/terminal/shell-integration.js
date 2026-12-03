@@ -92,6 +92,54 @@ add-zsh-hook preexec __devorbit_preexec
 add-zsh-hook precmd __devorbit_precmd
 `;
 
+
+
+const BASH_INTEGRATION = String.raw`
+__devorbit_encode() {
+  printf '%s' "$1" | command base64 | command tr -d '\r\n'
+}
+
+__devorbit_preexec() {
+  local command_text
+
+  command_text="$(builtin fc -ln -1 2>/dev/null)" || return 0
+
+  [[ -n "$command_text" ]] || return 0
+
+  printf '\033]633;P;Cwd=%s\007' \
+    "$(__devorbit_encode "$PWD")"
+
+  printf '\033]633;E;%s\007' \
+    "$(__devorbit_encode "$command_text")"
+}
+
+__devorbit_precmd() {
+  local exit_status=$?
+
+  printf '\033]633;D;%s\007' "$exit_status"
+
+  printf '\033]633;P;Cwd=%s\007' \
+    "$(__devorbit_encode "$PWD")"
+
+  return "$exit_status"
+}
+
+if (( BASH_VERSINFO[0] > 4 ||
+      (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )); then
+
+  PS0='$(__devorbit_preexec)'"$PS0"
+
+  if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a "* ]]; then
+    PROMPT_COMMAND=(__devorbit_precmd "\${PROMPT_COMMAND[@]}")
+  else
+    PROMPT_COMMAND="__devorbit_precmd\${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+  fi
+fi
+`.replace(/\\\$/g, '$');
+
+
+
+
 const POWERSHELL_INTEGRATION = String.raw`
 $global:DevOrbitLastHistoryId = -1
 
@@ -202,6 +250,75 @@ function createZshConfiguration(env) {
   }
 }
 
+
+
+function createBashConfiguration(env) {
+  const directory = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'devorbit-bash-')
+  );
+
+  try {
+    const rcFile = path.join(
+      directory,
+      'bashrc'
+    );
+
+    const startup = [
+      'if [[ -r /etc/profile ]]; then',
+      '  source /etc/profile',
+      'fi',
+
+      'if [[ -r "$HOME/.bash_profile" ]]; then',
+      '  source "$HOME/.bash_profile"',
+      'elif [[ -r "$HOME/.bash_login" ]]; then',
+      '  source "$HOME/.bash_login"',
+      'elif [[ -r "$HOME/.profile" ]]; then',
+      '  source "$HOME/.profile"',
+      'elif [[ -r "$HOME/.bashrc" ]]; then',
+      '  source "$HOME/.bashrc"',
+      'fi',
+
+      BASH_INTEGRATION
+    ].join('\n');
+
+    fs.writeFileSync(
+      rcFile,
+      startup,
+      {
+        encoding: 'utf8',
+        mode: 0o600
+      }
+    );
+
+    return {
+      args: [
+        '--rcfile',
+        rcFile,
+        '-i'
+      ],
+
+      integration: 'bash',
+
+      cleanup() {
+        fs.rmSync(directory, {
+          recursive: true,
+          force: true
+        });
+      }
+    };
+
+  } catch (error) {
+    fs.rmSync(directory, {
+      recursive: true,
+      force: true
+    });
+
+    throw error;
+  }
+}
+
+
+
 function createPowerShellConfiguration() {
   const encoded = Buffer.from(
     POWERSHELL_INTEGRATION,
@@ -238,12 +355,8 @@ function createShellConfiguration(options = {}) {
       break;
 
     case 'bash':
-      configuration = {
-        args: ['-l', '-i'],
-        integration: null,
-        cleanup() {}
-      };
-      break;
+        configuration = createBashConfiguration(env);
+        break;
 
     case 'cmd':
       configuration = {
