@@ -19,7 +19,7 @@
     "test:database": "node --test src/database/test/database.test.js src/database/test/workspace.test.js",
     "test": "npm run test:ai && npm run test:database && npm run test:terminal && npm run test:frontend",
     "test:terminal": "node --test src/terminal/test/error-interceptor.test.js src/terminal/test/shell-integration.test.js",
-    "test:frontend": "node --test src/frontend/test/terminal-workspaces.test.js"
+    "test:frontend": "node --test src/frontend/test/terminal-workspaces.test.js src/frontend/test/project-sidebar.test.js src/frontend/test/project-controller.test.js src/frontend/test/workspace-layout.test.js"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",

@@ -14,6 +14,8 @@
     let projects = [];
     let statistics = null;
     let refreshVersion = 0;
+    let renaming = false;
+    let refreshDeferred = false;
 
     let elements;
     let observer;
@@ -313,6 +315,8 @@
 
         setBusy(true);
 
+        renaming = true;
+
         const input = document.createElement('input');
 
         input.type = 'text';
@@ -342,6 +346,7 @@
             if (finished) return;
 
             finished = true;
+            renaming = false;
 
             const name = input.value.trim();
 
@@ -372,6 +377,11 @@
             } finally {
                 if (!disposed) {
                     setBusy(false);
+
+                    if (refreshDeferred) {
+                        refreshDeferred = false;
+                        await refreshProjects();
+                    }
                 }
             }
         }
@@ -492,6 +502,13 @@
     async function refreshProjects() {
         if (disposed) return;
 
+        if (renaming) {
+            refreshDeferred = true;
+            return;
+        }
+
+        refreshDeferred = false;
+
         const version = ++refreshVersion;
 
         try {
@@ -510,6 +527,11 @@
                 throw new Error(
                     'Invalid project list.'
                 );
+            }
+
+            if (renaming) {
+                refreshDeferred = true;
+                return;
             }
 
             projects = result;
@@ -638,7 +660,9 @@
         });
 
         setVisible(true);
-        syncVisibility();
+
+        elements.toggle.hidden =
+            elements.workspace.hidden;
 
         refreshProjects();
     }

@@ -396,7 +396,7 @@
         projectId,
         statusElement
     ) {
-        if (busy || disposed) return;
+        if (busy || disposed) return false;
 
         setBusy(true);
 
@@ -424,6 +424,8 @@
 
             await enterProject(project);
 
+            return true;
+
         } catch (error) {
             let message = error.message;
 
@@ -449,6 +451,8 @@
                 true
             );
 
+            return false;
+
         } finally {
             if (!disposed) {
                 setBusy(false);
@@ -461,14 +465,9 @@
             return false;
         }
 
-        await openExistingProject(
+        return openExistingProject(
             projectId,
             statusElement
-        );
-
-        return (
-            window.DevOrbitTerminal
-                ?.getActiveProjectId() === projectId
         );
     }
 
