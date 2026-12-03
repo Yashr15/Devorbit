@@ -82,6 +82,8 @@
 
     <!-- @include components/ai-settings.html -->
 
+    <!-- @include components/project-dialogs.html -->
+
     <!-- Terminal libraries -->
 
     <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
@@ -103,10 +105,15 @@
     <script src="./scripts/terminal.js"></script>
     <script src="./scripts/workspace-layout.js"></script>
     <script src="./scripts/view-manager.js"></script>
+    <script src="./scripts/project-controller.js"></script>
 
     <!-- Application initialization -->
 
     <script src="./scripts/renderer.js"></script>
+
+    <script>
+        window.DevOrbitProjects.init();
+    </script>
 
 </body>
 
