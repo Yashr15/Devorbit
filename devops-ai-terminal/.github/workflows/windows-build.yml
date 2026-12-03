@@ -1,0 +1,64 @@
+
+name: DevOrbit Windows Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Installer
+    runs-on: windows-2022
+    timeout-minutes: 40
+
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Display environment
+        run: |
+          node --version
+          npm --version
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run AI regression tests
+        run: node --test src/assistant/test/assistant.test.js
+
+      - name: Build Windows installer
+        run: npm run dist:win
+
+      - name: Verify installer
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path dist -Filter "*.exe" -File
+
+          if (-not $installers) {
+            throw "Windows installer was not generated."
+          }
+
+          $installers | Select-Object Name, Length
+
+          $installers | ForEach-Object {
+            Get-FileHash $_.FullName -Algorithm SHA256
+          }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevOrbit-Windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
