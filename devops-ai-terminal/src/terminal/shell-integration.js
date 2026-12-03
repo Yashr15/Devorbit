@@ -100,9 +100,16 @@ __devorbit_encode() {
 }
 
 __devorbit_preexec() {
+  local history_entry
   local command_text
 
-  command_text="$(builtin fc -ln -1 2>/dev/null)" || return 0
+  history_entry="$(HISTTIMEFORMAT= builtin history 1)" || return 0
+
+  if [[ "$history_entry" =~ ^[[:blank:]]*[0-9]+[[:blank:]]+(.+)$ ]]; then
+    command_text="\${BASH_REMATCH[1]}"
+  else
+    return 0
+  fi
 
   [[ -n "$command_text" ]] || return 0
 
