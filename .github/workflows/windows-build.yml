@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - stabilization
+      - feature/project-workspace
     paths:
       - '.github/workflows/windows-build.yml'
 
